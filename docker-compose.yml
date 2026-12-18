@@ -1,0 +1,91 @@
+name: uams
+
+services:
+  app:
+    build:
+      context: .
+      target: app
+    image: uams-app:latest
+    restart: unless-stopped
+    environment:
+      APP_NAME: "University Attendance Management System"
+      APP_ENV: production
+      APP_KEY: ${APP_KEY:?APP_KEY is required in .env}
+      APP_DEBUG: "false"
+      APP_URL: ${APP_URL:-http://localhost:8000}
+      APP_TIMEZONE: Asia/Phnom_Penh
+      APP_LOCALE: en
+      APP_FALLBACK_LOCALE: en
+      APP_FAKER_LOCALE: en_US
+      APP_MAINTENANCE_DRIVER: file
+      BCRYPT_ROUNDS: "12"
+      LOG_CHANNEL: stack
+      LOG_STACK: single
+      LOG_LEVEL: ${LOG_LEVEL:-warning}
+      DB_CONNECTION: pgsql
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_DATABASE: ${DB_DATABASE:-uams}
+      DB_USERNAME: ${DB_USERNAME:-uams}
+      DB_PASSWORD: ${DB_PASSWORD:-uams_change_me}
+      SESSION_DRIVER: database
+      SESSION_LIFETIME: "120"
+      SESSION_ENCRYPT: "false"
+      SESSION_PATH: /
+      BROADCAST_CONNECTION: log
+      FILESYSTEM_DISK: local
+      QUEUE_CONNECTION: database
+      CACHE_STORE: database
+      MAIL_MAILER: ${MAIL_MAILER:-log}
+      VITE_APP_NAME: "University Attendance Management System"
+      INERTIA_SSR_ENABLED: "false"
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+    volumes:
+      - uams_storage:/var/www/html/storage
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@fsockopen('127.0.0.1', 9000) ? 0 : 1);"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  web:
+    build:
+      context: .
+      target: web
+    image: uams-web:latest
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8000}:80"
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/up || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-uams}
+      POSTGRES_USER: ${DB_USERNAME:-uams}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-uams_change_me}
+    volumes:
+      - uams_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-uams} -d ${DB_DATABASE:-uams}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+      start_period: 5s
+
+volumes:
+  uams_pgdata:
+  uams_storage:
