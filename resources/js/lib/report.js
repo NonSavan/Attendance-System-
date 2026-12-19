@@ -10,6 +10,7 @@ const CONFIG = {
 
 const TITLE = 'របាយការណ៍វត្តមានសិស្ស';
 const DEFAULT_EVENING_SCHEDULE = 'Mon–Fri 5:30 PM – 8:30 PM';
+const ROWS_PER_PAGE = 15;
 
 function escapeHtml(value) {
     if (value === null || value === undefined) return '';
@@ -101,7 +102,7 @@ const STYLES = `
     body { background: #fff; }
     .toolbar { display: none !important; }
     .sheet { width: auto; margin: 0; padding: 12mm 12mm 14mm; box-shadow: none; }
-    .sheet + .sheet { page-break-before: always; margin-top: 0; }
+    .sheet + .sheet { page-break-before: always; break-before: page; margin-top: 0; }
   }
 `;
 
@@ -182,16 +183,36 @@ function nameCell(student) {
     return englishName;
 }
 
-function tableRows(students) {
-    return sortStudents(students).map((s, i) => `
+function tableRows(students, startIndex = 0) {
+    return students.map((s, i) => `
     <tr>
-      <td class="c">${i + 1}</td>
+      <td class="c">${startIndex + i + 1}</td>
       <td class="name">${nameCell(s)}</td>
       <td>${escapeHtml(s.studentCode || '-')}</td>
       <td class="c">${escapeHtml(isAttended(s.status) ? formatTime(s.checkInAt) : '-')}</td>
       <td class="c">${escapeHtml(formatTime(s.checkOutAt))}</td>
       <td class="status">${escapeHtml(statusLabel(s.status, s.lateMinutes))}</td>
     </tr>`).join('');
+}
+
+function renderTable(students, startIndex = 0) {
+    return `<table class="rpt-table">
+      <colgroup>
+        <col style="width:6%"><col style="width:27%"><col style="width:19%">
+        <col style="width:16%"><col style="width:16%"><col style="width:16%">
+      </colgroup>
+      <thead>
+        <tr>
+          <th class="c">#</th>
+          <th>ឈ្មោះសិស្ស</th>
+          <th>លេខសម្គាល់</th>
+          <th class="c">ម៉ោងចូល</th>
+          <th class="c">ម៉ោងចេញ</th>
+          <th>ស្ថានភាព</th>
+        </tr>
+      </thead>
+      <tbody>${tableRows(students, startIndex)}</tbody>
+    </table>`;
 }
 
 function summaryOf(students) {
@@ -201,7 +222,7 @@ function summaryOf(students) {
 }
 
 function renderSheet(opts, index = 0) {
-    const students = opts.students || [];
+    const students = sortStudents(opts.students || []);
     const schedule = opts.schedule === undefined ? scheduleFor(opts.session) : opts.schedule;
     const summary = summaryOf(students);
     const isFirstSheet = index === 0;
@@ -218,33 +239,30 @@ function renderSheet(opts, index = 0) {
     ${subParts.length ? `<div class="rpt-sub">${subParts.join('<span class="sep">|</span>')}</div>` : ''}`
         : '';
 
-    return `
-  <section class="sheet${isFirstSheet ? '' : ' sheet-continued'}">
-    ${heading}
+    const pages = [];
+    for (let start = 0; start < students.length; start += ROWS_PER_PAGE) {
+        pages.push({ students: students.slice(start, start + ROWS_PER_PAGE), start });
+    }
+    if (!pages.length) pages.push({ students: [], start: 0 });
+
+    return pages.map((page, pageIndex) => {
+        const isFirstPage = pageIndex === 0;
+        const meta = isFirstPage
+            ? `
     <div class="rpt-meta">
       <div class="rpt-date"><span>កាលបរិច្ឆេទ:</span> <b>${escapeHtml(isoDate(opts.date))}</b></div>
       <div class="rpt-summary">សរុប <b>${summary.total}</b> នាក់ <span class="sep">|</span> ចូល <b>${summary.in}</b> <span class="sep">|</span> ចេញ <b>${summary.out}</b></div>
     </div>
-    <hr class="rpt-rule">
+    <hr class="rpt-rule">`
+            : '';
 
-    <table class="rpt-table">
-      <colgroup>
-        <col style="width:6%"><col style="width:27%"><col style="width:19%">
-        <col style="width:16%"><col style="width:16%"><col style="width:16%">
-      </colgroup>
-      <thead>
-        <tr>
-          <th class="c">#</th>
-          <th>ឈ្មោះសិស្ស</th>
-          <th>លេខសម្គាល់</th>
-          <th class="c">ម៉ោងចូល</th>
-          <th class="c">ម៉ោងចេញ</th>
-          <th>ស្ថានភាព</th>
-        </tr>
-      </thead>
-      <tbody>${tableRows(students)}</tbody>
-    </table>
+        return `
+  <section class="sheet${pageIndex > 0 ? ' sheet-continued' : ''}">
+    ${isFirstPage ? heading : ''}
+    ${meta}
+    ${renderTable(page.students, page.start)}
   </section>`;
+    }).join('');
 }
 
 function documentHtml(sheets, title) {
