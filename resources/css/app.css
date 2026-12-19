@@ -1,4 +1,15 @@
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Khmer:wght@400;500;700&display=swap');
 @import './uams.css';
+
+.khmer-name {
+  font-family: 'Khmer OS Battambang', 'Battambang', 'Khmer OS', 'Khmer UI', 'Leelawadee UI', sans-serif;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.attendance-table .khmer-name {
+  font-size: 15px;
+}
 
 /* -------------------------------------------------------------------------
    Vue / Inertia specific additions

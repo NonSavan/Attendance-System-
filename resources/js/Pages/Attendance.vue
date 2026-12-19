@@ -126,7 +126,12 @@
                             <tbody>
                                 <tr v-for="(st, i) in sheet.students" :key="st.student_id">
                                     <td class="muted">{{ i + 1 }}</td>
-                                    <td><span class="strong">{{ st.full_name }}</span></td>
+                                    <td>
+                                        <span class="strong" :class="{ 'khmer-name': st.full_name_kh }">{{ st.full_name_kh || st.full_name }}</span>
+                                        <template v-if="st.full_name_kh">
+                                            <br /><span class="muted small">{{ st.full_name }}</span>
+                                        </template>
+                                    </td>
                                     <td class="muted">{{ st.student_code }}</td>
                                     <td>
                                         <div class="status-group">
@@ -562,6 +567,7 @@ function printPdf() {
     const students = (sheet.value.students || []).map((st) => ({
         studentCode: st.student_code,
         fullName: st.full_name,
+        fullNameKh: st.full_name_kh || '',
         status: statuses.value[st.student_id] || '',
         checkInAt: st.check_in_at || '',
         checkOutAt: st.check_out_at || '',

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class AttendanceFlowTest extends TestCase
@@ -40,6 +41,8 @@ class AttendanceFlowTest extends TestCase
             ->assertJsonCount(24, 'students');
 
         $students = $sheet->json('students');
+        $khmerStudent = collect($students)->firstWhere('student_code', 'NPIC25533');
+        $this->assertSame('ដា ម៉ាលីន', $khmerStudent['full_name_kh']);
         $first = $students[0]['student_id'];
         $second = $students[1]['student_id'];
         $third = $students[2]['student_id'];
@@ -75,6 +78,13 @@ class AttendanceFlowTest extends TestCase
             ->assertJsonPath('summary.late', 2)
             ->assertJsonPath('summary.excused', 1);
 
+        $raw = DB::table('attendances')
+            ->whereDate('attendance_date', $date)
+            ->pluck('status', 'student_id');
+        $this->assertSame('L', $raw[$first]);
+        $this->assertSame('E', $raw[$second]);
+        $this->assertSame('L', $raw[$third]);
+
         $row = collect($refreshed->json('students'))->firstWhere('student_id', $second);
         $this->assertSame('Excused', $row['status']);
         $this->assertSame('Sick leave', $row['notes']);
@@ -85,6 +95,9 @@ class AttendanceFlowTest extends TestCase
             ->assertJsonPath('page_size', 22)
             ->assertJsonPath('total_pages', 1)
             ->assertJsonCount(3, 'records');
+
+        $khmerRecord = collect($history->json('records'))->firstWhere('student_id', $third);
+        $this->assertSame('ដា ម៉ាលីន', $khmerRecord['student_name_kh']);
 
         $pageTwo = $this->getJson('/api/attendance/history?page_size=2&page=2')
             ->assertOk()
@@ -112,6 +125,11 @@ class AttendanceFlowTest extends TestCase
         ])->assertOk()
             ->assertJsonPath('updated', true)
             ->assertJsonPath('record.status', 'Present');
+
+        $this->assertSame('P', DB::table('attendance_audit_logs')
+            ->where('attendance_id', $record['attendance_id'])
+            ->orderByDesc('id')
+            ->value('new_status'));
 
         $audit = $this->getJson('/api/attendance/audit?attendance_id='.$record['attendance_id'])
             ->assertOk()

@@ -112,8 +112,8 @@
                             <tr v-for="r in records" :key="r.attendance_id">
                                 <td>{{ formatDate(r.attendance_date) }}</td>
                                 <td>
-                                    <span class="strong">{{ r.student_name }}</span><br />
-                                    <span class="muted small">{{ r.student_code }}</span>
+                                    <span class="strong" :class="{ 'khmer-name': r.student_name_kh }">{{ r.student_name_kh || r.student_name }}</span><br />
+                                    <span class="muted small">{{ r.student_code }}<template v-if="r.student_name_kh"> · {{ r.student_name }}</template></span>
                                 </td>
                                 <td>{{ r.subject_name }}</td>
                                 <td>{{ r.class_name }}</td>
@@ -149,7 +149,7 @@
 
         <Modal v-if="editOpen" title="Correct attendance" @close="editOpen = false">
             <p class="muted small">
-                {{ editing?.student_name }} · {{ editing?.subject_name }} · {{ formatDate(editing?.attendance_date) }}
+                {{ editing?.student_name_kh || editing?.student_name }} · {{ editing?.subject_name }} · {{ formatDate(editing?.attendance_date) }}
             </p>
             <label class="field">
                 <span>Status</span>

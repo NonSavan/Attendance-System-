@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class CheckinFlowTest extends TestCase
@@ -121,6 +122,11 @@ class CheckinFlowTest extends TestCase
 
         $row = collect($sheet['students'])->firstWhere('student_code', 'G20-02');
         $this->assertSame('Present', $row['status']);
+        $this->assertSame('P', DB::table('attendances')
+            ->where('student_id', $row['student_id'])
+            ->whereDate('attendance_date', $date)
+            ->where('session', 'Regular')
+            ->value('status'));
 
         $this->postJson('/api/checkin/close', ['checkin_session_id' => $checkinId])
             ->assertOk()
@@ -174,5 +180,10 @@ class CheckinFlowTest extends TestCase
         $row = collect($sheet['students'])->firstWhere('student_code', 'G20-02');
         $this->assertSame('Late', $row['status']);
         $this->assertSame(20, $row['late_minutes']);
+        $this->assertSame('L', DB::table('attendances')
+            ->where('student_id', $row['student_id'])
+            ->whereDate('attendance_date', $date)
+            ->where('session', 'Evening')
+            ->value('status'));
     }
 }

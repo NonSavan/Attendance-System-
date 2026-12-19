@@ -196,6 +196,7 @@ class AttendanceService
 
         $students = Student::where('class_id', $assignment->class_id)
             ->where('active', true)
+            ->orderByRaw('LOWER(full_name) ASC')
             ->orderBy('full_name')
             ->get();
 
@@ -236,6 +237,7 @@ class AttendanceService
                 'student_id' => $student->id,
                 'student_code' => $student->code,
                 'full_name' => $student->full_name,
+                'full_name_kh' => $student->full_name_kh ?? '',
                 'gender' => $student->gender,
                 'status' => $status,
                 'notes' => $rec?->notes ?? '',
@@ -552,6 +554,7 @@ class AttendanceService
             'student_id' => $r->student_id,
             'student_code' => $r->student?->code ?? '',
             'student_name' => $r->student?->full_name ?? '',
+            'student_name_kh' => $r->student?->full_name_kh ?? '',
             'subject_id' => $r->subject_id,
             'subject_name' => $r->subject?->name ?? '',
             'subject_code' => $r->subject?->code ?? '',
@@ -711,6 +714,7 @@ class AttendanceService
                 'student_id' => $student->id,
                 'student_code' => $student->code,
                 'full_name' => $student->full_name,
+                'full_name_kh' => $student->full_name_kh ?? '',
                 'class_name' => $student->schoolClass?->name ?? '',
                 'email' => $student->email,
             ],

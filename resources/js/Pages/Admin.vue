@@ -297,6 +297,7 @@ const ENTITY_UI = [
         cols: [
             { f: 'code', l: 'Code' },
             { f: 'full_name', l: 'Name' },
+            { f: 'full_name_kh', l: 'Khmer name' },
             { f: 'class_id', l: 'Class', map: 'class' },
             { f: 'major_id', l: 'Major', map: 'major' },
             { f: 'email', l: 'Email' },
@@ -304,6 +305,7 @@ const ENTITY_UI = [
         fields: [
             { name: 'code', label: 'Student code', type: 'text' },
             { name: 'full_name', label: 'Full name', type: 'text' },
+            { name: 'full_name_kh', label: 'Khmer name', type: 'text' },
             { name: 'gender', label: 'Gender', type: 'select', staticOptions: ['Male', 'Female', 'Other'] },
             { name: 'email', label: 'Email', type: 'email' },
             { name: 'phone', label: 'Phone', type: 'text' },

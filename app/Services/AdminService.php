@@ -36,7 +36,7 @@ class AdminService
         'academicYears' => ['major_id', 'label', 'active'],
         'semesters' => ['major_id', 'academic_year_id', 'name', 'active'],
         'classes' => ['major_id', 'academic_year_id', 'name', 'active'],
-        'students' => ['code', 'full_name', 'class_id', 'major_id', 'gender', 'active'],
+        'students' => ['code', 'full_name', 'full_name_kh', 'class_id', 'major_id', 'gender', 'active'],
         'lecturers' => ['full_name', 'gender', 'active'],
         'subjects' => ['code', 'name', 'major_id', 'active'],
         'subjectAssignments' => ['major_id', 'academic_year_id', 'semester_id', 'class_id', 'subject_id', 'lecturer_id', 'active'],
@@ -86,7 +86,7 @@ class AdminService
             'academicYears' => $query->orderByDesc('label')->orderBy('id')->get(),
             'semesters' => $query->orderBy('id')->get(),
             'classes' => $query->orderBy('name')->get(),
-            'students' => $query->orderBy('full_name')->get(),
+            'students' => $query->orderByRaw('LOWER(full_name) ASC')->orderBy('full_name')->get(),
             'lecturers' => $query->orderBy('full_name')->get(),
             'subjects' => $query->orderBy('name')->get(),
             'subjectAssignments' => $query->orderBy('id')->get(),
@@ -146,6 +146,7 @@ class AdminService
                 'id' => $row->id,
                 'code' => $row->code,
                 'full_name' => $row->full_name,
+                'full_name_kh' => $row->full_name_kh,
                 'gender' => $row->gender,
                 'email' => $row->email,
                 'phone' => $row->phone,
@@ -372,7 +373,7 @@ class AdminService
                         $data[$field] = $value;
                     }
                 }
-                foreach (['gender', 'email', 'phone'] as $field) {
+                foreach (['full_name_kh', 'gender', 'email', 'phone'] as $field) {
                     if (array_key_exists($field, $record)) {
                         $data[$field] = $this->nullableString($record[$field]);
                     }

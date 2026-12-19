@@ -28,7 +28,7 @@ const STYLES = `
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; }
   body {
-    font-family: 'Noto Sans Khmer', 'Battambang', 'Khmer OS Battambang', 'Khmer UI', 'Leelawadee UI', 'Segoe UI', Tahoma, sans-serif;
+    font-family: 'Khmer OS Battambang', 'Battambang', 'Noto Sans Khmer', 'Khmer UI', 'Leelawadee UI', 'Segoe UI', Tahoma, sans-serif;
     color: #111827; background: #f3f5f9;
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
@@ -86,6 +86,14 @@ const STYLES = `
   }
   table.rpt-table .c { text-align: center; }
   table.rpt-table td.name { font-weight: 600; }
+  table.rpt-table .name-kh {
+    display: block; font-family: 'Khmer OS Battambang', 'Battambang', 'Noto Sans Khmer', 'Khmer UI', 'Leelawadee UI', sans-serif;
+    font-size: 13px; font-weight: 700; line-height: 1.7;
+  }
+  table.rpt-table .name-en {
+    display: block; font-family: 'Inter', 'Segoe UI', Tahoma, sans-serif;
+    font-size: 11px; font-weight: 500; color: #4b5563; line-height: 1.35;
+  }
   table.rpt-table td.status { font-weight: 700; }
   table.rpt-table tr { page-break-inside: avoid; }
 
@@ -165,11 +173,20 @@ function sortStudents(students) {
     });
 }
 
+function nameCell(student) {
+    const khmerName = escapeHtml(student.fullNameKh || '');
+    const englishName = escapeHtml(student.fullName || '');
+    if (khmerName) {
+        return `<span class="name-kh">${khmerName}</span><span class="name-en">${englishName}</span>`;
+    }
+    return englishName;
+}
+
 function tableRows(students) {
     return sortStudents(students).map((s, i) => `
     <tr>
       <td class="c">${i + 1}</td>
-      <td class="name">${escapeHtml(s.fullName || '')}</td>
+      <td class="name">${nameCell(s)}</td>
       <td>${escapeHtml(s.studentCode || '-')}</td>
       <td class="c">${escapeHtml(isAttended(s.status) ? formatTime(s.checkInAt) : '-')}</td>
       <td class="c">${escapeHtml(formatTime(s.checkOutAt))}</td>
@@ -295,6 +312,7 @@ function openDocument(html) {
 export function printAttendanceReport(opts) {
     const students = (opts.students || []).map((s) => ({
         fullName: s.fullName || s.full_name || '',
+        fullNameKh: s.fullNameKh || s.full_name_kh || '',
         studentCode: s.studentCode || s.student_code || '',
         status: s.status,
         checkInAt: s.checkInAt || s.check_in_at || '',
@@ -344,6 +362,7 @@ export function printRecordsReport(opts) {
         }
         groups.get(key).students.set(r.student_id, {
             fullName: r.student_name,
+            fullNameKh: r.student_name_kh || '',
             studentCode: r.student_code || '',
             status: r.status,
             checkInAt: r.check_in_at || '',

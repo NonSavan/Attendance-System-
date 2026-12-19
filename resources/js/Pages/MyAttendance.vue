@@ -2,7 +2,8 @@
     <AppLayout title="My Attendance">
         <div class="page-head">
             <div>
-                <h2>{{ student.full_name || fullName }}</h2>
+                <h2 :class="{ 'khmer-name': student.full_name_kh }">{{ student.full_name_kh || student.full_name || fullName }}</h2>
+                <p v-if="student.full_name_kh" class="muted small">{{ student.full_name || fullName }}</p>
                 <p class="muted">
                     {{ student.student_code || '—' }}<template v-if="student.class_name"> — {{ student.class_name }}</template>
                 </p>

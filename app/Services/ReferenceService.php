@@ -174,12 +174,13 @@ class ReferenceService
             $query->where('major_id', (int) $filters['major_id']);
         }
 
-        return $query->orderBy('full_name')->get()->map(fn (Student $s) => [
+        return $query->orderByRaw('LOWER(full_name) ASC')->orderBy('full_name')->get()->map(fn (Student $s) => [
             'id' => $s->id,
             'student_id' => $s->id,
             'code' => $s->code,
             'student_code' => $s->code,
             'full_name' => $s->full_name,
+            'full_name_kh' => $s->full_name_kh,
             'gender' => $s->gender,
             'email' => $s->email,
             'phone' => $s->phone,

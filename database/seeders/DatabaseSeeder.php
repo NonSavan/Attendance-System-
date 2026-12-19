@@ -20,30 +20,30 @@ class DatabaseSeeder extends Seeder
      * imported from the legacy list.xlsx data embedded in apps-script/Setup.gs.
      */
     private const STUDENTS = [
-        ['01', 'NPIC25573', 'YANN SOKHENG', 'Male', '965675227'],
-        ['02', '', 'KONG NATHEANG', 'Male', ''],
-        ['03', '', 'NON SAVAN', 'Male', ''],
-        ['04', '', 'PHEAROM KIMHEANG', 'Male', ''],
-        ['05', 'NPIC25533', 'DA MALIN', 'Female', ''],
-        ['06', 'NPIC25092', 'PIN SOCHEATA', 'Female', '86863279'],
-        ['07', '', 'KHIM VANSAK', 'Male', ''],
-        ['08', '', 'KEO PICHCHANUDOM', 'Male', ''],
-        ['09', 'NPIC25248', 'NGORN SEREYMONGKOL', 'Male', ''],
-        ['10', '', 'CHHOM KAKRONA', 'Male', '86646595'],
-        ['11', '', 'HIN BUNNAK', 'Male', ''],
-        ['12', '', 'SMOEUNG TONGSER', 'Male', ''],
-        ['13', '', 'SAK DAROU', 'Male', ''],
-        ['14', '', 'SOEM SOKMENG', 'Male', ''],
-        ['15', '', 'SOEUN RAKSMEY', 'Male', ''],
-        ['16', '', 'SAMBATH DEVID', 'Male', ''],
-        ['17', '', 'PHUONG VEASNA', 'Male', ''],
-        ['18', '', 'CHHAN TOLA', 'Male', ''],
-        ['19', '', 'VONG SOVANNAPOL', 'Male', ''],
-        ['20', '', 'HOUR SEAKLEANG', 'Male', ''],
-        ['21', 'NPIC202008', 'LOCH SOVUTHAPANHA', 'Male', ''],
-        ['22', 'NPIC25572', 'MAB SREYNETH', 'Female', ''],
-        ['23', '', 'YIM KOSAL', 'Male', ''],
-        ['24', '', 'LY LINCOLN', 'Male', ''],
+        ['01', 'NPIC25573', 'YANN SOKHENG', 'Male', '965675227', 'យ៉ាន់ សុខហេង'],
+        ['02', '', 'KONG NATHEANG', 'Male', '', 'គង់ ណាធៀង'],
+        ['03', '', 'NON SAVAN', 'Male', '', 'នន់ សាវ៉ាន់'],
+        ['04', '', 'PHEAROM KIMHEANG', 'Male', '', 'ភារម្យ គឹមហៀង'],
+        ['05', 'NPIC25533', 'DA MALIN', 'Female', '', 'ដា ម៉ាលីន'],
+        ['06', 'NPIC25092', 'PIN SOCHEATA', 'Female', '86863279', 'ពិន សុជាតា'],
+        ['07', '', 'KHIM VANSAK', 'Male', '', 'ឃីម វណ្ណស័ក្ត'],
+        ['08', '', 'KEO PICHCHANUDOM', 'Male', '', 'កែវ ពេជច័ន្ទឧត្ដម'],
+        ['09', 'NPIC25248', 'NGORN SEREYMONGKOL', 'Male', '', 'ងន សិរីមង្គល'],
+        ['10', '', 'CHHOM KAKRONA', 'Male', '86646595', 'ឈុំ ករុណា'],
+        ['11', '', 'HIN BUNNAK', 'Male', '', 'ហុិន ប៊ុនណាក់'],
+        ['12', '', 'SMOEUNG TONGSER', 'Male', '', 'ស្មឿង តុងស៊ឺ'],
+        ['13', '', 'SAK DAROU', 'Male', '', 'សាក់ ដារូ'],
+        ['14', '', 'SOEM SOKMENG', 'Male', '', 'សុឹម សុខមេង'],
+        ['15', '', 'SOEUN RAKSMEY', 'Male', '', 'សឿន រស្មី'],
+        ['16', '', 'SAMBATH DEVID', 'Male', '', 'សម្បត្តិ ដេវីដ'],
+        ['17', '', 'PHUONG VEASNA', 'Male', '', 'ភួង វាស្នា'],
+        ['18', '', 'CHHAN TOLA', 'Male', '', 'ឆាន តុលា'],
+        ['19', '', 'VONG SOVANNAPOL', 'Male', '', 'វង្ស សុវណ្ណពល'],
+        ['20', '', 'HOUR SEAKLEANG', 'Male', '', 'ហ៊ួរ សៀកលាង'],
+        ['21', 'NPIC202008', 'LOCH SOVUTHAPANHA', 'Male', '', 'ឡុច សុវុត្ថាបញ្ញា'],
+        ['22', 'NPIC25572', 'MAB SREYNETH', 'Female', '', 'ម៉ាប់ ស្រីណេត'],
+        ['23', '', 'YIM KOSAL', 'Male', '', 'យីម កុសល'],
+        ['24', '', 'LY LINCOLN', 'Male', '', 'លី លីនកុន'],
     ];
 
     public function run(): void
@@ -191,13 +191,14 @@ class DatabaseSeeder extends Seeder
         }
 
         // ---- Imported students & their student accounts --------------------
-        foreach (self::STUDENTS as [$uid, $code, $name, $gender, $phone]) {
+        foreach (self::STUDENTS as [$uid, $code, $name, $gender, $phone, $nameKh]) {
             $studentCode = trim($code) !== '' ? trim($code) : 'G20-'.$uid;
 
             $student = Student::firstOrCreate(
                 ['code' => $studentCode],
                 [
                     'full_name' => $name,
+                    'full_name_kh' => $nameKh,
                     'gender' => $gender,
                     'email' => null,
                     'phone' => $phone !== '' ? $phone : null,
