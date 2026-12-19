@@ -24,7 +24,7 @@ function escapeHtml(value) {
 const STYLES = `
   @import url('https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&family=Noto+Sans+Khmer:wght@400;500;700&display=swap');
 
-  @page { size: A4 portrait; margin: 12mm 12mm; }
+  @page { size: A4 portrait; margin: 0; }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; }
   body {
@@ -100,7 +100,7 @@ const STYLES = `
   @media print {
     body { background: #fff; }
     .toolbar { display: none !important; }
-    .sheet { width: auto; margin: 0; padding: 0; box-shadow: none; }
+    .sheet { width: auto; margin: 0; padding: 12mm 12mm 14mm; box-shadow: none; }
     .sheet + .sheet { page-break-before: always; margin-top: 0; }
   }
 `;
