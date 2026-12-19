@@ -45,6 +45,7 @@
                     {{ form.processing ? 'Signing in…' : 'Sign in' }}
                 </button>
                 <p class="auth-note">Accounts are managed by the department administrator.</p>
+                <p class="auth-credit">Built by <strong>Mr. Non Savan</strong></p>
             </form>
         </div>
     </div>

@@ -42,6 +42,9 @@
             <main class="view">
                 <slot />
             </main>
+            <footer class="app-credit">
+                Built by <strong>Mr. Non Savan</strong>
+            </footer>
         </div>
         <ToastHost />
     </div>
