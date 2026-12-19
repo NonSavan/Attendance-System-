@@ -302,13 +302,8 @@ function printViaIframe(html) {
 }
 
 function openDocument(html) {
-    const win = window.open('', '_blank');
-    if (!win) { printViaIframe(html); return; }
-    win.document.open();
-    win.document.write(html);
-    win.document.close();
-    win.focus();
-    printWhenReady(win);
+    // Print from a hidden iframe so no pop-up tab (about:blank) is opened.
+    printViaIframe(html);
 }
 
 /**
