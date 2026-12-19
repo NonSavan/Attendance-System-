@@ -200,10 +200,11 @@ function summaryOf(students) {
     return { total: students.length, in: attended, out: checkedOut };
 }
 
-function renderSheet(opts) {
+function renderSheet(opts, index = 0) {
     const students = opts.students || [];
     const schedule = opts.schedule === undefined ? scheduleFor(opts.session) : opts.schedule;
     const summary = summaryOf(students);
+    const isFirstSheet = index === 0;
 
     const subParts = [];
     if (opts.major) subParts.push(`<span>ជំនាញ:</span> <b>${escapeHtml(opts.major)}</b>`);
@@ -211,10 +212,15 @@ function renderSheet(opts) {
     if (opts.className) subParts.push(`<span>ថ្នាក់:</span> <b>${escapeHtml(opts.className)}</b>`);
     if (opts.subjectName) subParts.push(`<span>មុខវិជ្ជា:</span> <b>${escapeHtml(opts.subjectName)}</b>`);
 
-    return `
-  <section class="sheet">
+    const heading = isFirstSheet
+        ? `
     <h1 class="rpt-title">${escapeHtml(TITLE)}${schedule ? ` <span class="rpt-sched">(${escapeHtml(schedule)})</span>` : ''}</h1>
-    ${subParts.length ? `<div class="rpt-sub">${subParts.join('<span class="sep">|</span>')}</div>` : ''}
+    ${subParts.length ? `<div class="rpt-sub">${subParts.join('<span class="sep">|</span>')}</div>` : ''}`
+        : '';
+
+    return `
+  <section class="sheet${isFirstSheet ? '' : ' sheet-continued'}">
+    ${heading}
     <div class="rpt-meta">
       <div class="rpt-date"><span>កាលបរិច្ឆេទ:</span> <b>${escapeHtml(isoDate(opts.date))}</b></div>
       <div class="rpt-summary">សរុប <b>${summary.total}</b> នាក់ <span class="sep">|</span> ចូល <b>${summary.in}</b> <span class="sep">|</span> ចេញ <b>${summary.out}</b></div>
