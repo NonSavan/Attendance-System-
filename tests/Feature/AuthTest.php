@@ -42,6 +42,16 @@ class AuthTest extends TestCase
         $response->assertOk()->assertJsonPath('user.username', 'admin');
     }
 
+    public function test_login_succeeds_with_email(): void
+    {
+        $response = $this->postJson('/api/auth/login', [
+            'username' => 'Admin@University.edu',
+            'password' => 'Admin@123',
+        ]);
+
+        $response->assertOk()->assertJsonPath('user.username', 'admin');
+    }
+
     public function test_five_failed_attempts_lock_the_username(): void
     {
         for ($i = 0; $i < 5; $i++) {

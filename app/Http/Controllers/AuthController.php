@@ -35,7 +35,7 @@ class AuthController extends Controller
         $password = (string) $request->input('password', '');
 
         if ($username === '' || $password === '') {
-            return $this->fail($request, 'BAD_CREDENTIALS', 'Username and password are required.', 422);
+            return $this->fail($request, 'BAD_CREDENTIALS', 'Username/email and password are required.', 422);
         }
 
         $throttleKey = 'login:'.strtolower($username);
@@ -48,16 +48,18 @@ class AuthController extends Controller
             );
         }
 
-        $user = User::whereRaw('LOWER(username) = ?', [strtolower($username)])->first();
+        $user = User::whereRaw('LOWER(username) = ?', [strtolower($username)])
+            ->orWhereRaw('LOWER(email) = ?', [strtolower($username)])
+            ->first();
 
         if (! $user || ! $user->active || ! Hash::check($password, $user->password)) {
             RateLimiter::hit($throttleKey, self::LOGIN_LOCK_SECONDS);
             if ($request->is('api/*')) {
-                return $this->fail($request, 'BAD_CREDENTIALS', 'Incorrect username or password.', 401);
+                return $this->fail($request, 'BAD_CREDENTIALS', 'Incorrect username/email or password.', 401);
             }
 
             return back()->withErrors([
-                'username' => 'Incorrect username or password.',
+                'username' => 'Incorrect username/email or password.',
             ])->onlyInput('username');
         }
 

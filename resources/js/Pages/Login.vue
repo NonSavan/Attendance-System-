@@ -18,7 +18,7 @@
                 <h2>Sign in</h2>
                 <p class="muted">Use your university account to continue.</p>
                 <label class="field">
-                    <span>Username</span>
+                    <span>Username / Email</span>
                     <input
                         v-model="form.username"
                         type="text"
@@ -26,7 +26,7 @@
                         autocomplete="username"
                         required
                         autofocus
-                        placeholder="e.g. admin"
+                        placeholder="Username or email"
                     />
                 </label>
                 <label class="field">
