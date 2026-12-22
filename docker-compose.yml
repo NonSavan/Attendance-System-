@@ -39,7 +39,7 @@ services:
       MAIL_MAILER: ${MAIL_MAILER:-log}
       VITE_APP_NAME: "University Attendance Management System"
       INERTIA_SSR_ENABLED: "false"
-      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
     volumes:
       - uams_storage:/var/www/html/storage
     depends_on:

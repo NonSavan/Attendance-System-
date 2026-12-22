@@ -71,7 +71,8 @@ The project uses **PostgreSQL**, so `docker-compose.yml` includes its own
 PostgreSQL 17 container (MySQL is not used). It runs:
 
 - `app` — PHP 8.4 FPM with the Laravel application (entrypoint waits for the DB,
-  runs migrations, seeds the demo data idempotently, caches config/routes/views)
+  runs migrations, caches config/routes/views, and only seeds demo data when
+  `SEED_DEMO_DATA=true`)
 - `web` — Nginx serving `public/` and forwarding PHP requests to `app:9000`
 - `db` — PostgreSQL 17 with persistent volume `uams_pgdata`
 
@@ -126,11 +127,11 @@ when ufw is enabled).
 > database user or removing the volume (which deletes data).
 >
 > After the first login, change the demo admin password (`admin / Admin@123`) from the
-> Profile page. Set `SEED_DEMO_DATA=false` in `.env` after initial setup so deleted demo
-> records are not recreated on container restart.
+> Profile page. Demo seeding is disabled by default (`SEED_DEMO_DATA=false`). Set
+> `SEED_DEMO_DATA=true` in `.env` only if you want the demo data created on startup.
 
 Typical startup takes 20–60 seconds on first build (it waits for PostgreSQL, runs
-migrations, seeds data and caches config/routes/views). `docker compose ps` shows all
+migrations and caches config/routes/views). `docker compose ps` shows all
 three services as `healthy` when ready.
 
 ### Useful Docker commands
@@ -152,7 +153,7 @@ docker compose ps
 docker compose exec app php artisan about
 docker compose exec app php artisan migrate:status
 
-# re-run demo seeding manually
+# run demo seeding manually (only when you want the demo data)
 docker compose exec app php artisan db:seed --force
 
 # back up the PostgreSQL database from the container
@@ -166,8 +167,8 @@ docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" "$POSTGRES_DB"' < uams
 > all database data and saved backups. Avoid it unless you intend a full reset.
 
 The `uams_pgdata` volume stores database data and `uams_storage` stores uploaded/backup
-files (`storage/app/backups`) and logs. `SEED_DEMO_DATA=true` runs the idempotent demo
-seeder on startup; set it to `false` after your real data is in use if you prefer.
+files (`storage/app/backups`) and logs. Demo seeding is off by default; set
+`SEED_DEMO_DATA=true` in `.env` to run the idempotent demo seeder on startup.
 
 > If you deploy into an existing folder that already contains a Laravel `.env`,
 > replace it with `.env.docker.example` so Compose picks up the Docker settings.

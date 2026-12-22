@@ -42,7 +42,7 @@ done
 echo "Running database migrations..."
 su-exec www-data php artisan migrate --force
 
-if [ "${SEED_DEMO_DATA:-true}" = "true" ]; then
+if [ "${SEED_DEMO_DATA:-false}" = "true" ]; then
     echo "Seeding demo data (idempotent)..."
     su-exec www-data php artisan db:seed --force
 fi
