@@ -29,7 +29,7 @@ class Attendance extends Model
 
     protected $fillable = [
         'major_id', 'academic_year_id', 'semester_id', 'class_id',
-        'subject_id', 'lecturer_id', 'assignment_id', 'student_id',
+        'subject_id', 'lecturer_id', 'assignment_id', 'makeup_class_id', 'student_id',
         'attendance_date', 'session', 'status', 'notes', 'recorded_by',
     ];
 
@@ -44,6 +44,7 @@ class Attendance extends Model
             'subject_id' => 'integer',
             'lecturer_id' => 'integer',
             'assignment_id' => 'integer',
+            'makeup_class_id' => 'integer',
             'student_id' => 'integer',
             'recorded_by' => 'integer',
         ];
@@ -81,6 +82,11 @@ class Attendance extends Model
     public function assignment(): BelongsTo
     {
         return $this->belongsTo(SubjectAssignment::class, 'assignment_id');
+    }
+
+    public function makeupClass(): BelongsTo
+    {
+        return $this->belongsTo(MakeUpClass::class, 'makeup_class_id');
     }
 
     public function student(): BelongsTo

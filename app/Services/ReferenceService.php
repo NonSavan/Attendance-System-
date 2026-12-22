@@ -6,6 +6,7 @@ use App\Exceptions\AppException;
 use App\Models\AcademicYear;
 use App\Models\Lecturer;
 use App\Models\Major;
+use App\Models\Room;
 use App\Models\SchoolClass;
 use App\Models\Semester;
 use App\Models\Student;
@@ -111,6 +112,10 @@ class ReferenceService
             'year_id' => $c->academic_year_id,
             'name' => $c->name,
             'class_name' => $c->name,
+            'study_shift' => $c->shift(),
+            'shift_label' => $c->shiftLabel(),
+            'shift_start_time' => $c->shiftTimes()[0],
+            'shift_end_time' => $c->shiftTimes()[1],
             'description' => $c->description,
             'active' => (bool) $c->active,
         ])->all();
@@ -139,6 +144,29 @@ class ReferenceService
             'credits' => $s->credits,
             'major_id' => $s->major_id,
             'active' => (bool) $s->active,
+        ])->all();
+    }
+
+    public function listRooms(array $filters = []): array
+    {
+        $query = Room::query();
+        if (! $this->boolParam($filters['include_inactive'] ?? false)) {
+            $query->where('active', true);
+        }
+
+        return $query->orderBy('code')->get()->map(fn (Room $r) => [
+            'id' => $r->id,
+            'room_id' => $r->id,
+            'code' => $r->code,
+            'room_code' => $r->code,
+            'name' => $r->name,
+            'building' => $r->building,
+            'floor' => $r->floor,
+            'capacity' => $r->capacity,
+            'description' => $r->description,
+            'label' => $r->displayName(),
+            'room_label' => $r->displayName(),
+            'active' => (bool) $r->active,
         ])->all();
     }
 
@@ -190,10 +218,143 @@ class ReferenceService
         ])->all();
     }
 
+    public function listTeacherClasses(User $user): array
+    {
+        if (! $user->isLecturer() || ! $user->lecturer_id) {
+            throw new AppException('FORBIDDEN', 'Only lecturers can view their assigned classes.', 403);
+        }
+
+        $assignments = SubjectAssignment::with([
+            'major', 'academicYear', 'semester', 'schoolClass', 'subject', 'lecturer', 'room',
+        ])
+            ->where('lecturer_id', (int) $user->lecturer_id)
+            ->where('active', true)
+            ->get();
+
+        if ($assignments->isEmpty()) {
+            return [];
+        }
+
+        $classIds = $assignments->pluck('class_id')->unique()->values()->all();
+        $studentCounts = Student::whereIn('class_id', $classIds)
+            ->where('active', true)
+            ->selectRaw('class_id, COUNT(*) as aggregate')
+            ->groupBy('class_id')
+            ->pluck('aggregate', 'class_id');
+
+        $classes = [];
+        foreach ($assignments->groupBy('class_id') as $classId => $rows) {
+            /** @var SubjectAssignment $first */
+            $first = $rows->first();
+            $class = $first->schoolClass;
+            if (! $class) {
+                continue;
+            }
+
+            $classes[] = [
+                'class_id' => $class->id,
+                'name' => $class->name,
+                'description' => $class->description,
+                'study_shift' => $class->shift(),
+                'shift_label' => $class->shiftLabel(),
+                'shift_start_time' => $class->shiftTimes()[0],
+                'shift_end_time' => $class->shiftTimes()[1],
+                'major_id' => $class->major_id,
+                'major_name' => $first->major?->name ?? '',
+                'academic_year_id' => $class->academic_year_id,
+                'year_label' => $first->academicYear?->label ?? '',
+                'student_count' => (int) ($studentCounts[$classId] ?? 0),
+                'subjects' => $rows->map(fn (SubjectAssignment $a) => [
+                    'assignment_id' => $a->id,
+                    'subject_id' => $a->subject_id,
+                    'subject_code' => $a->subject?->code ?? '',
+                    'subject_name' => $a->subject?->name ?? '',
+                    'semester_name' => $a->semester?->name ?? '',
+                    'room_id' => $a->room_id,
+                    'room' => $a->room?->code ?? '',
+                    'room_label' => $a->room?->displayName() ?? '',
+                    'day_of_week' => $a->day_of_week ?? '',
+                    'start_time' => $a->start_time ?? '',
+                    'end_time' => $a->end_time ?? '',
+                ])->values()->all(),
+                'assignments' => $rows->map(fn (SubjectAssignment $a) => $this->assignmentToArray($a))->values()->all(),
+                'active' => (bool) $class->active,
+            ];
+        }
+
+        usort($classes, fn (array $a, array $b) => strcasecmp($a['name'], $b['name']));
+
+        return $classes;
+    }
+
+    public function getTeacherClass(User $user, int $classId): array
+    {
+        if (! $user->isLecturer() || ! $user->lecturer_id) {
+            throw new AppException('FORBIDDEN', 'Only lecturers can view their assigned classes.', 403);
+        }
+
+        $assignments = SubjectAssignment::with([
+            'major', 'academicYear', 'semester', 'schoolClass', 'subject', 'lecturer', 'room',
+        ])
+            ->where('lecturer_id', (int) $user->lecturer_id)
+            ->where('class_id', $classId)
+            ->where('active', true)
+            ->get();
+
+        if ($assignments->isEmpty()) {
+            throw new AppException('FORBIDDEN', 'You are not assigned to this class.', 403);
+        }
+
+        /** @var SubjectAssignment $first */
+        $first = $assignments->first();
+        $class = $first->schoolClass;
+        if (! $class) {
+            throw new AppException('NOT_FOUND', 'Class not found.', 404);
+        }
+
+        $students = Student::where('class_id', $classId)
+            ->where('active', true)
+            ->orderByRaw('LOWER(full_name) ASC')
+            ->orderBy('full_name')
+            ->get()
+            ->map(fn (Student $s) => [
+                'id' => $s->id,
+                'student_id' => $s->id,
+                'code' => $s->code,
+                'student_code' => $s->code,
+                'full_name' => $s->full_name,
+                'full_name_kh' => $s->full_name_kh ?? '',
+                'gender' => $s->gender,
+                'email' => $s->email,
+                'phone' => $s->phone,
+                'active' => (bool) $s->active,
+            ])->all();
+
+        return [
+            'class' => [
+                'class_id' => $class->id,
+                'name' => $class->name,
+                'description' => $class->description,
+                'study_shift' => $class->shift(),
+                'shift_label' => $class->shiftLabel(),
+                'shift_start_time' => $class->shiftTimes()[0],
+                'shift_end_time' => $class->shiftTimes()[1],
+                'major_id' => $class->major_id,
+                'major_name' => $first->major?->name ?? '',
+                'academic_year_id' => $class->academic_year_id,
+                'year_label' => $first->academicYear?->label ?? '',
+                'student_count' => count($students),
+                'active' => (bool) $class->active,
+            ],
+            'assignments' => $assignments->map(fn (SubjectAssignment $a) => $this->assignmentToArray($a))->values()->all(),
+            'students' => $students,
+        ];
+    }
+
     public function listAssignments(User $user, array $filters = []): array
     {
         $query = SubjectAssignment::query()
-            ->with(['major', 'academicYear', 'semester', 'schoolClass', 'subject', 'lecturer']);
+            ->with(['major', 'academicYear', 'semester', 'schoolClass', 'subject', 'lecturer', 'room']);
 
         if (! $this->boolParam($filters['include_inactive'] ?? false)) {
             $query->where('active', true);
@@ -237,7 +398,17 @@ class ReferenceService
 
     public function assignmentToArray(SubjectAssignment $a): array
     {
-        $a->loadMissing(['major', 'academicYear', 'semester', 'schoolClass', 'subject', 'lecturer']);
+        $a->loadMissing(['major', 'academicYear', 'semester', 'schoolClass', 'subject', 'lecturer', 'room']);
+
+        $day = $a->day_of_week ?? '';
+        $start = $a->start_time ?? '';
+        $end = $a->end_time ?? '';
+        $time = $start !== '' && $end !== '' ? $start.'–'.$end : ($start !== '' ? $start : '');
+        $scheduleLabel = implode(' · ', array_values(array_filter([$day, $time], fn ($part) => $part !== '')));
+        $room = $a->room;
+        $class = $a->schoolClass;
+        $studyShift = $class?->shift() ?? 'Morning';
+        $shiftTimes = SchoolClass::timesForShift($studyShift);
 
         return [
             'id' => $a->id,
@@ -251,18 +422,33 @@ class ReferenceService
             'semester_name' => $a->semester?->name ?? '',
             'class_id' => $a->class_id,
             'class_name' => $a->schoolClass?->name ?? '',
+            'study_shift' => $studyShift,
+            'shift_label' => SchoolClass::labelForShift($studyShift),
+            'shift_start_time' => $shiftTimes[0],
+            'shift_end_time' => $shiftTimes[1],
             'subject_id' => $a->subject_id,
             'subject_code' => $a->subject?->code ?? '',
             'subject_name' => $a->subject?->name ?? '',
             'lecturer_id' => $a->lecturer_id,
             'lecturer_name' => $a->lecturer?->full_name ?? '',
+            'room_id' => $a->room_id,
+            'room' => $room?->code ?? '',
+            'room_code' => $room?->code ?? '',
+            'room_name' => $room?->name ?? '',
+            'room_building' => $room?->building ?? '',
+            'room_floor' => $room?->floor ?? '',
+            'room_label' => $room ? $room->displayName() : '',
+            'day_of_week' => $day,
+            'start_time' => $start,
+            'end_time' => $end,
+            'schedule_label' => $scheduleLabel,
             'active' => (bool) $a->active,
         ];
     }
 
     public function getActiveAssignment(int $id): SubjectAssignment
     {
-        $assignment = SubjectAssignment::with(['major', 'academicYear', 'semester', 'schoolClass', 'subject', 'lecturer'])
+        $assignment = SubjectAssignment::with(['major', 'academicYear', 'semester', 'schoolClass', 'subject', 'lecturer', 'room'])
             ->where('active', true)
             ->find($id);
 

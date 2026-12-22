@@ -6,6 +6,7 @@ use App\Exceptions\AppException;
 use App\Models\AcademicYear;
 use App\Models\Lecturer;
 use App\Models\Major;
+use App\Models\Room;
 use App\Models\SchoolClass;
 use App\Models\Semester;
 use App\Models\Student;
@@ -27,6 +28,7 @@ class AdminService
         'students' => ['label' => 'Student', 'model' => Student::class],
         'lecturers' => ['label' => 'Lecturer', 'model' => Lecturer::class],
         'subjects' => ['label' => 'Subject', 'model' => Subject::class],
+        'rooms' => ['label' => 'Room', 'model' => Room::class],
         'subjectAssignments' => ['label' => 'Subject Assignment', 'model' => SubjectAssignment::class],
         'users' => ['label' => 'User', 'model' => User::class],
     ];
@@ -35,11 +37,12 @@ class AdminService
         'majors' => ['code', 'name', 'active'],
         'academicYears' => ['major_id', 'label', 'active'],
         'semesters' => ['major_id', 'academic_year_id', 'name', 'active'],
-        'classes' => ['major_id', 'academic_year_id', 'name', 'active'],
+        'classes' => ['major_id', 'academic_year_id', 'name', 'study_shift', 'active'],
         'students' => ['code', 'full_name', 'full_name_kh', 'class_id', 'major_id', 'gender', 'active'],
         'lecturers' => ['full_name', 'gender', 'active'],
         'subjects' => ['code', 'name', 'major_id', 'active'],
-        'subjectAssignments' => ['major_id', 'academic_year_id', 'semester_id', 'class_id', 'subject_id', 'lecturer_id', 'active'],
+        'rooms' => ['code', 'name', 'building', 'floor', 'active'],
+        'subjectAssignments' => ['major_id', 'academic_year_id', 'semester_id', 'class_id', 'subject_id', 'lecturer_id', 'room_id', 'day_of_week', 'active'],
         'users' => ['username', 'role', 'lecturer_id', 'student_id', 'active'],
     ];
 
@@ -89,6 +92,7 @@ class AdminService
             'students' => $query->orderByRaw('LOWER(full_name) ASC')->orderBy('full_name')->get(),
             'lecturers' => $query->orderBy('full_name')->get(),
             'subjects' => $query->orderBy('name')->get(),
+            'rooms' => $query->orderBy('code')->get(),
             'subjectAssignments' => $query->orderBy('id')->get(),
             'users' => $query->orderBy('username')->get(),
         };
@@ -139,6 +143,8 @@ class AdminService
                 'major_id' => $row->major_id,
                 'academic_year_id' => $row->academic_year_id,
                 'name' => $row->name,
+                'study_shift' => $row->shift(),
+                'shift_label' => $row->shiftLabel(),
                 'description' => $row->description,
                 'active' => (bool) $row->active,
             ],
@@ -171,6 +177,17 @@ class AdminService
                 'major_id' => $row->major_id,
                 'active' => (bool) $row->active,
             ],
+            'rooms' => [
+                'id' => $row->id,
+                'code' => $row->code,
+                'name' => $row->name,
+                'building' => $row->building,
+                'floor' => $row->floor,
+                'capacity' => $row->capacity,
+                'description' => $row->description,
+                'label' => $row->displayName(),
+                'active' => (bool) $row->active,
+            ],
             'subjectAssignments' => [
                 'id' => $row->id,
                 'major_id' => $row->major_id,
@@ -179,6 +196,13 @@ class AdminService
                 'class_id' => $row->class_id,
                 'subject_id' => $row->subject_id,
                 'lecturer_id' => $row->lecturer_id,
+                'room_id' => $row->room_id,
+                'room_code' => $row->room?->code ?? '',
+                'room_name' => $row->room?->name ?? '',
+                'room_label' => $row->room ? $row->room->displayName() : '',
+                'day_of_week' => $row->day_of_week ?? '',
+                'start_time' => $row->start_time ?? '',
+                'end_time' => $row->end_time ?? '',
                 'active' => (bool) $row->active,
             ],
             'users' => array_merge($row->toPublicArray(), [
@@ -338,6 +362,18 @@ class AdminService
                         $data['name'] = $name;
                     }
                 }
+                $shift = array_key_exists('study_shift', $record)
+                    ? trim((string) ($record['study_shift'] ?? ''))
+                    : null;
+                if ($isCreate || $shift !== null) {
+                    if ($shift === null || $shift === '') {
+                        $shift = 'Morning';
+                    }
+                    if (! in_array($shift, SchoolClass::SHIFTS, true)) {
+                        throw new AppException('VALIDATION', 'Study class must be Morning, Afternoon, or Evening.', 422);
+                    }
+                    $data['study_shift'] = $shift;
+                }
                 if (array_key_exists('description', $record)) {
                     $data['description'] = $this->nullableString($record['description']);
                 }
@@ -436,6 +472,33 @@ class AdminService
                 }
                 break;
 
+            case 'rooms':
+                $code = array_key_exists('code', $record) ? trim((string) $record['code']) : null;
+                if ($isCreate || $code !== null) {
+                    if ($code === '') {
+                        throw new AppException('VALIDATION', 'Room number is required.', 422);
+                    }
+                    if ($code !== null) {
+                        $this->ensureUnique(Room::class, 'code', $code, $existing?->id, 'Room number');
+                        $data['code'] = $code;
+                    }
+                }
+                foreach (['name', 'building', 'floor', 'description'] as $field) {
+                    if (array_key_exists($field, $record)) {
+                        $data[$field] = $this->nullableString($record[$field]);
+                    }
+                }
+                if (array_key_exists('capacity', $record)) {
+                    if ($record['capacity'] === '' || $record['capacity'] === null) {
+                        $data['capacity'] = null;
+                    } elseif (! is_numeric($record['capacity']) || (int) $record['capacity'] < 0) {
+                        throw new AppException('VALIDATION', 'Capacity must be a non-negative number.', 422);
+                    } else {
+                        $data['capacity'] = (int) $record['capacity'];
+                    }
+                }
+                break;
+
             case 'subjectAssignments':
                 foreach ([
                     'major_id' => ['Major', Major::class],
@@ -454,10 +517,88 @@ class AdminService
                         $data[$field] = $value;
                     }
                 }
+                $scheduleTouched = false;
+                foreach (['room_id', 'day_of_week', 'start_time', 'end_time'] as $field) {
+                    if (array_key_exists($field, $record)) {
+                        $scheduleTouched = true;
+                        break;
+                    }
+                }
+                if ($scheduleTouched) {
+                    $roomId = array_key_exists('room_id', $record)
+                        ? $this->toNullableInt($record['room_id'])
+                        : ($existing?->room_id ? (int) $existing->room_id : null);
+                    $day = array_key_exists('day_of_week', $record)
+                        ? trim((string) ($record['day_of_week'] ?? ''))
+                        : trim((string) ($existing->day_of_week ?? ''));
+                    $start = array_key_exists('start_time', $record)
+                        ? trim((string) ($record['start_time'] ?? ''))
+                        : trim((string) ($existing->start_time ?? ''));
+                    $end = array_key_exists('end_time', $record)
+                        ? trim((string) ($record['end_time'] ?? ''))
+                        : trim((string) ($existing->end_time ?? ''));
+
+                    if ($day !== '' && ! in_array($day, SubjectAssignment::DAYS, true)) {
+                        throw new AppException('VALIDATION', 'Day of week is invalid.', 422);
+                    }
+                    foreach (['Start time' => $start, 'End time' => $end] as $label => $value) {
+                        if ($value !== '' && ! $this->isValidTime($value)) {
+                            throw new AppException('VALIDATION', $label.' must use HH:MM format.', 422);
+                        }
+                    }
+                    if (($start === '') !== ($end === '')) {
+                        throw new AppException('VALIDATION', 'Start time and end time must both be provided.', 422);
+                    }
+                    if ($start !== '' && $start >= $end) {
+                        throw new AppException('VALIDATION', 'End time must be after start time.', 422);
+                    }
+                    if (($day !== '') !== ($start !== '')) {
+                        throw new AppException('VALIDATION', 'Day of week and class times must be provided together.', 422);
+                    }
+                    if ($start !== '' && ! $roomId) {
+                        throw new AppException('VALIDATION', 'Room is required when a class schedule is set.', 422);
+                    }
+                    if ($roomId !== null && $start === '') {
+                        throw new AppException('VALIDATION', 'Day of week and class times must be provided when a room is selected.', 422);
+                    }
+                    if ($roomId !== null) {
+                        $room = Room::find($roomId);
+                        if (! $room) {
+                            throw new AppException('VALIDATION', 'Room does not exist: '.$roomId, 422);
+                        }
+                        if ($start !== '') {
+                            $clash = SubjectAssignment::query()
+                                ->where('active', true)
+                                ->where('room_id', $roomId)
+                                ->where('day_of_week', $day)
+                                ->where('start_time', '<', $end)
+                                ->where('end_time', '>', $start)
+                                ->when($existing?->id, fn ($q) => $q->where('id', '!=', $existing->id))
+                                ->exists();
+                            if ($clash) {
+                                throw new AppException('VALIDATION', 'Room '.$room->code.' is already booked on '.$day.' '.$start.'–'.$end.'.', 422);
+                            }
+                        }
+                    }
+
+                    $data['room_id'] = $roomId;
+                    $data['day_of_week'] = $day !== '' ? $day : null;
+                    $data['start_time'] = $start !== '' ? $start : null;
+                    $data['end_time'] = $end !== '' ? $end : null;
+                }
                 break;
         }
 
         return $data;
+    }
+
+    private function isValidTime(string $value): bool
+    {
+        if (! preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $value)) {
+            return false;
+        }
+
+        return true;
     }
 
     private function saveUser(?int $id, array $record, ?User $actor): array
@@ -577,6 +718,32 @@ class AdminService
         }
 
         return ['deactivated' => true];
+    }
+
+    public function delete(string $entity, int $id, ?User $actor = null): array
+    {
+        $this->meta($entity);
+        if ($entity !== 'rooms') {
+            throw new AppException('VALIDATION', 'Delete is only available for rooms.', 422);
+        }
+
+        $room = Room::find($id);
+        if (! $room) {
+            throw new AppException('NOT_FOUND', 'Room not found.', 404);
+        }
+
+        $assigned = SubjectAssignment::where('room_id', $room->id)->count();
+        if ($assigned > 0) {
+            throw new AppException(
+                'VALIDATION',
+                'This room is assigned to '.$assigned.' class schedule'.($assigned === 1 ? '' : 's').'. Reassign those classes before deleting it.',
+                422
+            );
+        }
+
+        $room->delete();
+
+        return ['deleted' => true];
     }
 
     public function invalidateUserSessions(User $user, ?User $actor = null): void

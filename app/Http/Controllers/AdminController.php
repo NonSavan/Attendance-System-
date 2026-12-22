@@ -49,6 +49,11 @@ class AdminController extends Controller
         return response()->json($this->admin->deactivate($entity, $id, $request->user()));
     }
 
+    public function destroy(Request $request, string $entity, int $id)
+    {
+        return response()->json($this->admin->delete($entity, $id, $request->user()));
+    }
+
     private function recordFrom(Request $request): array
     {
         $record = $request->input('record');

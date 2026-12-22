@@ -17,19 +17,28 @@
 <script setup>
 import { onMounted, onUnmounted, ref } from 'vue';
 
-defineProps({
+const props = defineProps({
     title: { type: String, default: '' },
     wide: { type: Boolean, default: false },
+    persistent: { type: Boolean, default: false },
 });
 const emit = defineEmits(['close']);
 
 const backdropPressed = ref(false);
 
 function onPointerDown(e) {
+    if (props.persistent) {
+        backdropPressed.value = false;
+        return;
+    }
     backdropPressed.value = e.target.classList.contains('modal-overlay');
 }
 
 function onClick(e) {
+    if (props.persistent) {
+        backdropPressed.value = false;
+        return;
+    }
     if (backdropPressed.value && e.target.classList.contains('modal-overlay')) {
         emit('close');
     }
@@ -37,6 +46,7 @@ function onClick(e) {
 }
 
 function onKey(e) {
+    if (props.persistent) return;
     if (e.key === 'Escape' || e.key === 'Esc') emit('close');
 }
 

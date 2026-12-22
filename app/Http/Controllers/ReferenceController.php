@@ -39,6 +39,11 @@ class ReferenceController extends Controller
         return response()->json($this->reference->listLecturers($request->query()));
     }
 
+    public function rooms(Request $request)
+    {
+        return response()->json($this->reference->listRooms($request->query()));
+    }
+
     public function students(Request $request)
     {
         return response()->json($this->reference->listStudents($request->query()));
@@ -47,5 +52,15 @@ class ReferenceController extends Controller
     public function assignments(Request $request)
     {
         return response()->json($this->reference->listAssignments($request->user(), $request->query()));
+    }
+
+    public function myClasses(Request $request)
+    {
+        return response()->json($this->reference->listTeacherClasses($request->user()));
+    }
+
+    public function myClass(Request $request, int $id)
+    {
+        return response()->json($this->reference->getTeacherClass($request->user(), $id));
     }
 }

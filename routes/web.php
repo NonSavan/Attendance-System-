@@ -6,8 +6,10 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BackupController;
 use App\Http\Controllers\CheckinController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\MakeUpClassController;
 use App\Http\Controllers\PageController;
 use App\Http\Controllers\ReferenceController;
+use App\Http\Controllers\TeachingNoteController;
 use Illuminate\Support\Facades\Route;
 
 $allRoles = 'role:Admin,Lecturer,Student';
@@ -25,6 +27,9 @@ Route::post('/logout', [AuthController::class, 'logout'])->middleware($allRoles)
 // ---------------------------------------------------------------------------
 Route::get('/', [PageController::class, 'home'])->name('home');
 Route::get('/dashboard', [DashboardController::class, 'index'])->middleware($staffRoles)->name('dashboard');
+Route::get('/my-classes', [PageController::class, 'myClasses'])->middleware('role:Lecturer')->name('my-classes');
+Route::get('/make-up-classes', [PageController::class, 'makeUpClasses'])->middleware($staffRoles)->name('make-up-classes');
+Route::get('/teaching-notes', [PageController::class, 'teachingNotes'])->middleware('role:Lecturer')->name('teaching-notes');
 Route::get('/attendance', [PageController::class, 'attendance'])->middleware($staffRoles)->name('attendance');
 Route::get('/history', [PageController::class, 'history'])->middleware($staffRoles)->name('history');
 Route::get('/admin', [PageController::class, 'admin'])->middleware('role:Admin')->name('admin');
@@ -56,6 +61,7 @@ Route::prefix('api')->group(function () use ($allRoles, $staffRoles) {
         Route::get('/semesters', [ReferenceController::class, 'semesters']);
         Route::get('/classes', [ReferenceController::class, 'classes']);
         Route::get('/subjects', [ReferenceController::class, 'subjects']);
+        Route::get('/rooms', [ReferenceController::class, 'rooms']);
         Route::get('/lecturers', [ReferenceController::class, 'lecturers']);
         Route::get('/students', [ReferenceController::class, 'students']);
         Route::get('/assignments', [ReferenceController::class, 'assignments']);
@@ -77,6 +83,21 @@ Route::prefix('api')->group(function () use ($allRoles, $staffRoles) {
         Route::post('/checkin/decide', [CheckinController::class, 'decide']);
         Route::post('/checkin/update-duration', [CheckinController::class, 'updateDuration']);
         Route::post('/checkin/close', [CheckinController::class, 'close']);
+
+        // Make-up classes (view for both staff roles)
+        Route::get('/makeup-classes', [MakeUpClassController::class, 'index'])->name('api.makeup-classes.index');
+    });
+
+    // Teacher-only modules
+    Route::middleware('role:Lecturer')->group(function () {
+        Route::get('/my-classes', [ReferenceController::class, 'myClasses'])->name('api.my-classes.index');
+        Route::get('/my-classes/{id}', [ReferenceController::class, 'myClass'])->whereNumber('id')->name('api.my-classes.show');
+        Route::get('/makeup-classes/availability', [MakeUpClassController::class, 'availability'])->name('api.makeup-classes.availability');
+        Route::post('/makeup-classes', [MakeUpClassController::class, 'store'])->name('api.makeup-classes.store');
+        Route::get('/teaching-notes', [TeachingNoteController::class, 'index'])->name('api.teaching-notes.index');
+        Route::post('/teaching-notes', [TeachingNoteController::class, 'store'])->name('api.teaching-notes.store');
+        Route::match(['put', 'patch'], '/teaching-notes/{id}', [TeachingNoteController::class, 'update'])->whereNumber('id')->name('api.teaching-notes.update');
+        Route::delete('/teaching-notes/{id}', [TeachingNoteController::class, 'destroy'])->whereNumber('id')->name('api.teaching-notes.destroy');
     });
 
     // Student check-in actions
@@ -92,6 +113,14 @@ Route::prefix('api')->group(function () use ($allRoles, $staffRoles) {
         Route::post('/{entity}', [AdminController::class, 'store']);
         Route::match(['put', 'patch'], '/{entity}/{id}', [AdminController::class, 'update'])->whereNumber('id');
         Route::post('/{entity}/{id}/deactivate', [AdminController::class, 'deactivate'])->whereNumber('id');
+        Route::delete('/{entity}/{id}', [AdminController::class, 'destroy'])->whereNumber('id');
+    });
+
+    // Make-up class approval (Admin only)
+    Route::middleware('role:Admin')->group(function () {
+        Route::post('/makeup-classes/{id}/decide', [MakeUpClassController::class, 'decide'])
+            ->whereNumber('id')
+            ->name('api.makeup-classes.decide');
     });
 
     // Backup (Admin only)

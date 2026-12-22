@@ -21,55 +21,60 @@
 
         <template v-else>
             <section class="card filter-card">
+                <div v-if="isMakeup" class="makeup-notice">
+                    <strong>Make-up class attendance</strong>
+                    <span v-if="makeupLabel">{{ makeupLabel }}</span>
+                    <span v-else>Recording attendance for the approved make-up session.</span>
+                    <span class="muted small">Date and session are locked to the approved make-up request.</span>
+                </div>
                 <div class="filter-grid">
                     <label class="field">
                         <span>Major</span>
-                        <select v-model="filters.major_id" @change="onFilterChange">
+                        <select v-model="filters.major_id" :disabled="isMakeup" @change="onFilterChange">
                             <option value="">Select major</option>
                             <option v-for="o in majorOptions" :key="o.id" :value="o.id">{{ o.label }}</option>
                         </select>
                     </label>
                     <label class="field">
                         <span>Academic Year</span>
-                        <select v-model="filters.year_id" @change="onFilterChange">
+                        <select v-model="filters.year_id" :disabled="isMakeup" @change="onFilterChange">
                             <option value="">Select year</option>
                             <option v-for="o in yearOptions" :key="o.id" :value="o.id">{{ o.label }}</option>
                         </select>
                     </label>
                     <label class="field">
                         <span>Semester</span>
-                        <select v-model="filters.semester_id" @change="onFilterChange">
+                        <select v-model="filters.semester_id" :disabled="isMakeup" @change="onFilterChange">
                             <option value="">Select semester</option>
                             <option v-for="o in semesterOptions" :key="o.id" :value="o.id">{{ o.label }}</option>
                         </select>
                     </label>
                     <label class="field">
                         <span>Class</span>
-                        <select v-model="filters.class_id" @change="onFilterChange">
+                        <select v-model="filters.class_id" :disabled="isMakeup" @change="onFilterChange">
                             <option value="">Select class</option>
                             <option v-for="o in classOptions" :key="o.id" :value="o.id">{{ o.label }}</option>
                         </select>
                     </label>
                     <label class="field">
                         <span>Subject</span>
-                        <select v-model="filters.subject_id" @change="onFilterChange">
+                        <select v-model="filters.subject_id" :disabled="isMakeup" @change="onFilterChange">
                             <option value="">Select subject</option>
                             <option v-for="o in subjectOptions" :key="o.id" :value="o.id">{{ o.label }}</option>
                         </select>
                     </label>
                     <label class="field">
                         <span>Attendance Date</span>
-                        <input v-model="date" type="date" @change="onDateSessionChange" />
+                        <input v-model="date" type="date" :disabled="isMakeup" @change="onDateSessionChange" />
                     </label>
                     <label class="field">
-                        <span>Session</span>
-                        <input v-model="session" type="text" list="sessionOptions" placeholder="e.g. Regular" @change="onDateSessionChange" />
-                        <datalist id="sessionOptions">
-                            <option value="Regular"></option>
-                            <option value="Morning"></option>
-                            <option value="Afternoon"></option>
-                            <option value="Evening" label="Evening (starts 5:30 PM)"></option>
-                        </datalist>
+                        <span>Session (from study class)</span>
+                        <input
+                            v-model="session"
+                            type="text"
+                            readonly
+                            title="Session is selected automatically from the class's study shift"
+                        />
                     </label>
                 </div>
             </section>
@@ -92,12 +97,16 @@
                         <p class="muted small">
                             {{ selectedAssignment.class_name }} · {{ selectedAssignment.lecturer_name }} ·
                             {{ formatDate(sheet.date) }} · Session: {{ sheet.session }}
+                            <template v-if="selectedAssignment.shift_label"> · Study class: {{ selectedAssignment.shift_label }}</template>
                         </p>
                     </div>
                     <div class="sheet-actions">
                         <button class="btn btn-ghost" type="button" @click="markAllPresent">Mark all present</button>
                         <button class="btn btn-ghost" type="button" @click="clearAll">Clear</button>
                         <button class="btn btn-ghost" type="button" title="Let students check themselves in with a QR code" @click="openQr">QR check-in</button>
+                        <button v-if="isLecturer" class="btn btn-ghost" type="button" title="Record what was taught in this session" @click="openTeachingNote">
+                            Record a teaching note
+                        </button>
                         <button class="btn btn-primary" type="button" title="Open a printable report; choose Save as PDF" @click="printPdf">Print / PDF</button>
                     </div>
                 </div>
@@ -174,6 +183,62 @@
                 </div>
             </section>
         </template>
+
+        <Modal v-if="noteOpen" title="Record a teaching note" :wide="true" :persistent="true" @close="closeTeachingNote">
+            <div v-if="selectedAssignment" class="makeup-notice">
+                <strong>{{ selectedAssignment.subject_code ? selectedAssignment.subject_code + ' · ' : '' }}{{ selectedAssignment.subject_name }}</strong>
+                <span>
+                    {{ selectedAssignment.class_name }} · {{ selectedAssignment.lecturer_name }}
+                    <template v-if="selectedAssignment.shift_label"> · Study class: {{ selectedAssignment.shift_label }}</template>
+                </span>
+                <span v-if="selectedAssignment.room_label || selectedAssignment.room" class="room-chip">
+                    Room {{ selectedAssignment.room_label || selectedAssignment.room }}
+                </span>
+            </div>
+            <div class="filter-grid">
+                <label class="field">
+                    <span>Date</span>
+                    <input v-model="noteForm.note_date" type="date" />
+                </label>
+                <label class="field">
+                    <span>Start time</span>
+                    <input v-model="noteForm.start_time" type="time" />
+                </label>
+                <label class="field">
+                    <span>End time</span>
+                    <input v-model="noteForm.end_time" type="time" />
+                </label>
+                <label class="field" style="grid-column: 1 / -1">
+                    <span>Lesson topic</span>
+                    <input v-model="noteForm.topic" type="text" maxlength="255" placeholder="e.g. Static routing and default routes" />
+                </label>
+                <label class="field" style="grid-column: 1 / -1">
+                    <span>Lesson points taught</span>
+                    <textarea
+                        v-model="noteForm.lesson_points"
+                        rows="4"
+                        maxlength="10000"
+                        placeholder="List the main concepts, exercises, or activities covered in this session"
+                    ></textarea>
+                </label>
+                <label class="field" style="grid-column: 1 / -1">
+                    <span>Additional notes (optional)</span>
+                    <textarea
+                        v-model="noteForm.notes"
+                        rows="2"
+                        maxlength="10000"
+                        placeholder="Homework, reminders, or follow-up items"
+                    ></textarea>
+                </label>
+            </div>
+            <div class="form-error" role="alert">{{ noteError }}</div>
+            <div class="modal-actions">
+                <button class="btn btn-ghost" type="button" @click="closeTeachingNote">Close</button>
+                <button class="btn btn-primary" type="button" :disabled="noteSaving" @click="saveTeachingNote">
+                    {{ noteSaving ? 'Saving…' : 'Save teaching note' }}
+                </button>
+            </div>
+        </Modal>
 
         <Modal v-if="qrOpen" title="QR check-in" :wide="true" @close="closeQr">
             <div v-if="qrStage === 'setup'" class="qr-setup">
@@ -301,7 +366,8 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { usePage } from '@inertiajs/vue3';
 import QRCode from 'qrcode';
 import AppLayout from '../Layouts/AppLayout.vue';
 import Modal from '../Components/Modal.vue';
@@ -312,6 +378,13 @@ import { printAttendanceReport } from '../lib/report.js';
 const STATUSES = ['Present', 'Absent', 'Late', 'Excused'];
 const QR_TTL_OPTIONS = [15, 30, 60];
 const today = todayStr();
+const page = usePage();
+const isLecturer = computed(() => page.props.auth?.user?.role === 'Lecturer');
+const initialQuery = new URLSearchParams((page.url.split('?')[1] || ''));
+
+const makeupClassId = ref(Number(initialQuery.get('makeup_class_id')) || null);
+const makeupLabel = ref(initialQuery.get('makeup_label') || '');
+const isMakeup = computed(() => !!makeupClassId.value);
 
 const assignments = ref([]);
 const initialLoading = ref(true);
@@ -322,8 +395,8 @@ const filters = reactive({
     class_id: '',
     subject_id: '',
 });
-const date = ref(today);
-const session = ref('Regular');
+const date = ref(initialQuery.get('date') || today);
+const session = ref(initialQuery.get('session') || '');
 
 const sheet = ref(null);
 const loadingSheet = ref(false);
@@ -438,6 +511,23 @@ function applySheet(data) {
     dirty.value = false;
 }
 
+function selectedShift() {
+    const a = selectedAssignment.value;
+    return a?.study_shift || 'Morning';
+}
+
+function syncSessionFromAssignment() {
+    if (isMakeup.value) return;
+    if (selectedAssignment.value) {
+        session.value = selectedShift();
+    }
+}
+
+watch(selectedAssignment, (a) => {
+    if (isMakeup.value || !a) return;
+    session.value = a.study_shift || 'Morning';
+});
+
 async function loadSheet() {
     const a = selectedAssignment.value;
     if (!a) {
@@ -450,7 +540,7 @@ async function loadSheet() {
         const data = await api.get('/attendance/sheet', {
             assignment_id: a.assignment_id,
             date: date.value || today,
-            session: (session.value || '').trim() || 'Regular',
+            session: (session.value || '').trim() || a.study_shift || 'Morning',
         });
         if (seq !== loadSeq) return;
         applySheet(data);
@@ -465,13 +555,16 @@ async function loadSheet() {
 
 function onFilterChange() {
     syncFilters();
+    syncSessionFromAssignment();
     dirty.value = false;
     loadSheet();
 }
 
 function onDateSessionChange() {
     if (!date.value) date.value = todayStr();
-    if (!String(session.value || '').trim()) session.value = 'Regular';
+    if (!isMakeup.value && !String(session.value || '').trim()) {
+        session.value = selectedShift();
+    }
     dirty.value = false;
     loadSheet();
 }
@@ -479,7 +572,19 @@ function onDateSessionChange() {
 onMounted(async () => {
     try {
         assignments.value = await api.get('/assignments');
+        const assignmentId = initialQuery.get('assignment_id');
+        if (assignmentId) {
+            const chosen = assignments.value.find((a) => String(a.assignment_id) === String(assignmentId));
+            if (chosen) {
+                filters.major_id = String(chosen.major_id);
+                filters.year_id = String(chosen.year_id);
+                filters.semester_id = String(chosen.semester_id);
+                filters.class_id = String(chosen.class_id);
+                filters.subject_id = String(chosen.subject_id);
+            }
+        }
         syncFilters();
+        syncSessionFromAssignment();
         if (selectedAssignment.value) await loadSheet();
     } catch (err) {
         handleError(err);
@@ -549,6 +654,7 @@ async function save() {
             assignment_id: selectedAssignment.value.assignment_id,
             date: sheet.value.date || date.value,
             session: sheet.value.session || 'Regular',
+            makeup_class_id: makeupClassId.value || undefined,
             records,
         });
         toast(`Attendance saved — ${result.created} new, ${result.updated} updated.`, 'success');
@@ -587,6 +693,85 @@ function printPdf() {
         session: sheet.value.session || 'Regular',
         students,
     });
+}
+
+// ---------------------------------------------------------------------------
+// Teaching note from the current attendance session
+// ---------------------------------------------------------------------------
+const noteOpen = ref(false);
+const noteSaving = ref(false);
+const noteError = ref('');
+const noteForm = reactive({
+    assignment_id: '',
+    note_date: '',
+    start_time: '',
+    end_time: '',
+    topic: '',
+    lesson_points: '',
+    notes: '',
+});
+
+function sessionTimeRange(sessionText, assignment) {
+    const text = String(sessionText || '');
+    const makeup = text.match(/(\d{2}:\d{2})\s*[-–]\s*(\d{2}:\d{2})/);
+    if (makeup) return [makeup[1], makeup[2]];
+    if (/evening|night/i.test(text) || assignment?.study_shift === 'Evening') return ['17:30', '20:30'];
+    if (assignment?.start_time && assignment?.end_time) return [assignment.start_time, assignment.end_time];
+    if (assignment?.shift_start_time && assignment?.shift_end_time) {
+        return [assignment.shift_start_time, assignment.shift_end_time];
+    }
+    return ['', ''];
+}
+
+function openTeachingNote() {
+    const a = selectedAssignment.value;
+    if (!a) return;
+    const [start, end] = sessionTimeRange(sheet.value?.session || session.value, a);
+    noteError.value = '';
+    noteForm.assignment_id = String(a.assignment_id);
+    noteForm.note_date = sheet.value?.date || date.value || todayStr();
+    noteForm.start_time = start;
+    noteForm.end_time = end;
+    noteForm.topic = '';
+    noteForm.lesson_points = '';
+    noteForm.notes = '';
+    noteOpen.value = true;
+}
+
+function closeTeachingNote() {
+    noteOpen.value = false;
+    noteError.value = '';
+}
+
+async function saveTeachingNote() {
+    noteError.value = '';
+    if (!noteForm.assignment_id || !noteForm.note_date || !noteForm.start_time || !noteForm.end_time || !noteForm.topic.trim() || !noteForm.lesson_points.trim()) {
+        noteError.value = 'Please complete the date, time, lesson topic, and lesson points.';
+        return;
+    }
+    if (noteForm.start_time >= noteForm.end_time) {
+        noteError.value = 'End time must be after start time.';
+        return;
+    }
+
+    noteSaving.value = true;
+    try {
+        await api.post('/teaching-notes', {
+            assignment_id: noteForm.assignment_id,
+            note_date: noteForm.note_date,
+            start_time: noteForm.start_time,
+            end_time: noteForm.end_time,
+            topic: noteForm.topic,
+            lesson_points: noteForm.lesson_points,
+            notes: noteForm.notes,
+        });
+        toast('Teaching note saved.', 'success');
+        noteOpen.value = false;
+    } catch (err) {
+        noteError.value = err.message || 'Could not save the teaching note.';
+    } finally {
+        noteSaving.value = false;
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -677,7 +862,7 @@ async function startQr() {
         const checkin = await api.post('/checkin/start', {
             assignment_id: selectedAssignment.value.assignment_id,
             date: date.value || todayStr(),
-            session: (session.value || '').trim() || 'Regular',
+            session: (session.value || '').trim() || selectedShift(),
             ttl_minutes: ttl,
         });
         qrCheckin.value = checkin;

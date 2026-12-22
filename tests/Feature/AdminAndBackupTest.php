@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Lecturer;
+use App\Models\Room;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
@@ -123,6 +124,7 @@ class AdminAndBackupTest extends TestCase
         $classes = $this->getJson('/api/admin/classes')->assertOk()->json();
         $subjects = $this->getJson('/api/admin/subjects')->assertOk()->json();
         $lecturers = $this->getJson('/api/admin/lecturers')->assertOk()->json();
+        $rooms = $this->getJson('/api/admin/rooms')->assertOk()->json();
 
         $payload = [
             'major_id' => $years[0]['major_id'],
@@ -131,12 +133,76 @@ class AdminAndBackupTest extends TestCase
             'class_id' => $classes[0]['id'],
             'subject_id' => $subjects[0]['id'],
             'lecturer_id' => $lecturers[0]['id'],
+            'room_id' => $rooms[0]['id'],
+            'day_of_week' => 'Saturday',
+            'start_time' => '08:00',
+            'end_time' => '10:00',
             'active' => true,
         ];
 
         $this->postJson('/api/admin/subjectAssignments', ['record' => $payload])
             ->assertOk()
-            ->assertJsonPath('active', true);
+            ->assertJsonPath('active', true)
+            ->assertJsonPath('room_id', $rooms[0]['id'])
+            ->assertJsonPath('room_code', $rooms[0]['code'])
+            ->assertJsonPath('day_of_week', 'Saturday')
+            ->assertJsonPath('start_time', '08:00')
+            ->assertJsonPath('end_time', '10:00');
+
+        $this->postJson('/api/admin/subjectAssignments', ['record' => [...$payload, 'end_time' => '07:00']])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'VALIDATION');
+
+        $this->postJson('/api/admin/subjectAssignments', ['record' => [...$payload, 'start_time' => '08:30', 'end_time' => '09:30']])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'VALIDATION');
+    }
+
+    public function test_room_crud_and_delete_guard(): void
+    {
+        $created = $this->postJson('/api/admin/rooms', [
+            'record' => [
+                'code' => 'D-404',
+                'name' => 'Seminar Room',
+                'building' => 'Building D',
+                'floor' => '4',
+                'capacity' => 60,
+                'description' => 'Testing room',
+                'active' => true,
+            ],
+        ])->assertOk()
+            ->assertJsonPath('code', 'D-404')
+            ->assertJsonPath('name', 'Seminar Room')
+            ->assertJsonPath('capacity', 60)
+            ->assertJsonPath('label', 'D-404 · Seminar Room');
+
+        $id = $created->json('id');
+
+        $this->postJson('/api/admin/rooms', [
+            'record' => ['code' => 'd-404', 'active' => true],
+        ])->assertStatus(422)->assertJsonPath('code', 'DUPLICATE');
+
+        $this->putJson("/api/admin/rooms/{$id}", [
+            'record' => [
+                'code' => 'D-404',
+                'name' => 'Updated Seminar Room',
+                'building' => 'Building D',
+                'floor' => '4',
+                'capacity' => 50,
+                'active' => true,
+            ],
+        ])->assertOk()
+            ->assertJsonPath('name', 'Updated Seminar Room')
+            ->assertJsonPath('capacity', 50);
+
+        $this->deleteJson("/api/admin/rooms/{$id}")
+            ->assertOk()
+            ->assertJsonPath('deleted', true);
+
+        $assignedRoom = Room::where('code', 'A-201')->firstOrFail();
+        $this->deleteJson("/api/admin/rooms/{$assignedRoom->id}")
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'VALIDATION');
     }
 
     public function test_backup_info_run_and_download(): void
@@ -147,7 +213,7 @@ class AdminAndBackupTest extends TestCase
 
         $run = $this->postJson('/api/backup/run')
             ->assertOk()
-            ->assertJsonPath('tables', 13);
+            ->assertJsonPath('tables', 16);
 
         $this->assertGreaterThan(20, $run->json('rows'));
 

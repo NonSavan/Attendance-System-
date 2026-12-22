@@ -61,7 +61,7 @@ class CheckinService
 
     public function checkinEndAt(string $attendanceDate, string $sessionName): ?Carbon
     {
-        if (! preg_match('/evening/i', trim($sessionName))) {
+        if (! preg_match('/evening|night/i', trim($sessionName))) {
             return null;
         }
         $date = $attendanceDate ?: $this->attendance->todayStr();
@@ -239,7 +239,10 @@ class CheckinService
         $this->reference->assertAssignmentAccess($user, $assignment);
 
         $date = $this->attendance->normaliseDate($payload['date'] ?? '') ?: $this->attendance->todayStr();
-        $sessionName = trim((string) ($payload['session'] ?? '')) ?: 'Regular';
+        $sessionName = trim((string) ($payload['session'] ?? ''));
+        if ($sessionName === '') {
+            $sessionName = $this->attendance->defaultSession($assignment);
+        }
         $ttl = $this->normaliseTtl($payload['ttl_minutes'] ?? $payload['ttlMinutes'] ?? 15);
         $this->assertCheckinWindowOpen($date, $sessionName);
         $force = $this->reference->boolParam($payload['force'] ?? false);

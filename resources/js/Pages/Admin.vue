@@ -64,6 +64,14 @@
                                         >
                                             Deactivate
                                         </button>
+                                        <button
+                                            v-if="activeKey === 'rooms'"
+                                            class="btn btn-sm btn-danger-ghost"
+                                            type="button"
+                                            @click="deleteRow(row)"
+                                        >
+                                            Delete
+                                        </button>
                                     </td>
                                 </tr>
                             </tbody>
@@ -160,7 +168,17 @@
                     <span>{{ f.label }}</span>
                     <input
                         v-model="form[f.name]"
-                        :type="f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : f.type === 'email' ? 'email' : 'text'"
+                        :type="
+                            f.type === 'number'
+                                ? 'number'
+                                : f.type === 'date'
+                                  ? 'date'
+                                  : f.type === 'time'
+                                    ? 'time'
+                                    : f.type === 'email'
+                                      ? 'email'
+                                      : 'text'
+                        "
                         :placeholder="f.placeholder || ''"
                     />
                 </label>
@@ -281,12 +299,23 @@ const ENTITY_UI = [
             { f: 'major_id', l: 'Major', map: 'major' },
             { f: 'academic_year_id', l: 'Year', map: 'year' },
             { f: 'name', l: 'Class' },
+            { f: 'study_shift', l: 'Study class', display: (row) => shiftLabel(row.study_shift) },
             { f: 'description', l: 'Description' },
         ],
         fields: [
             { name: 'major_id', label: 'Major', type: 'select', ref: 'majors' },
             { name: 'academic_year_id', label: 'Academic year', type: 'select', ref: 'years' },
             { name: 'name', label: 'Class name', type: 'text', placeholder: 'e.g. NE Year 2 - Group A' },
+            {
+                name: 'study_shift',
+                label: 'Study class / shift',
+                type: 'select',
+                staticOptions: [
+                    { v: 'Morning', l: 'Morning' },
+                    { v: 'Afternoon', l: 'Afternoon' },
+                    { v: 'Evening', l: 'Night (5:30 PM–8:30 PM)' },
+                ],
+            },
             { name: 'description', label: 'Description', type: 'text' },
         ],
     },
@@ -349,6 +378,26 @@ const ENTITY_UI = [
         ],
     },
     {
+        key: 'rooms',
+        label: 'Rooms',
+        singular: 'Room',
+        cols: [
+            { f: 'code', l: 'Room number' },
+            { f: 'name', l: 'Name' },
+            { f: 'building', l: 'Building' },
+            { f: 'floor', l: 'Floor' },
+            { f: 'capacity', l: 'Capacity' },
+        ],
+        fields: [
+            { name: 'code', label: 'Room number', type: 'text', placeholder: 'e.g. A-201' },
+            { name: 'name', label: 'Room name', type: 'text', placeholder: 'e.g. Lecture Room 1' },
+            { name: 'building', label: 'Building', type: 'text', placeholder: 'e.g. Building A' },
+            { name: 'floor', label: 'Floor', type: 'text', placeholder: 'e.g. 2' },
+            { name: 'capacity', label: 'Capacity', type: 'number' },
+            { name: 'description', label: 'Description', type: 'text' },
+        ],
+    },
+    {
         key: 'subjectAssignments',
         label: 'Assignments',
         singular: 'Assignment',
@@ -356,6 +405,10 @@ const ENTITY_UI = [
             { f: 'class_id', l: 'Class', map: 'class' },
             { f: 'subject_id', l: 'Subject', map: 'subject' },
             { f: 'lecturer_id', l: 'Lecturer', map: 'lecturer' },
+            { f: 'day_of_week', l: 'Day' },
+            { f: 'start_time', l: 'Start' },
+            { f: 'end_time', l: 'End' },
+            { f: 'room_id', l: 'Room', map: 'room' },
             { f: 'semester_id', l: 'Semester', map: 'semester' },
         ],
         fields: [
@@ -365,6 +418,15 @@ const ENTITY_UI = [
             { name: 'class_id', label: 'Class', type: 'select', ref: 'classes' },
             { name: 'subject_id', label: 'Subject', type: 'select', ref: 'subjects' },
             { name: 'lecturer_id', label: 'Lecturer', type: 'select', ref: 'lecturers' },
+            { name: 'room_id', label: 'Room', type: 'select', ref: 'rooms' },
+            {
+                name: 'day_of_week',
+                label: 'Teaching day',
+                type: 'select',
+                staticOptions: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+            },
+            { name: 'start_time', label: 'Start time', type: 'time' },
+            { name: 'end_time', label: 'End time', type: 'time' },
         ],
     },
     {
@@ -387,7 +449,7 @@ const ENTITY_UI = [
     },
 ];
 
-const LIST_KEYS = ['majors', 'academicYears', 'semesters', 'classes', 'subjects', 'lecturers', 'students'];
+const LIST_KEYS = ['majors', 'academicYears', 'semesters', 'classes', 'subjects', 'lecturers', 'students', 'rooms'];
 const lists = reactive({
     majors: [],
     academicYears: [],
@@ -396,10 +458,11 @@ const lists = reactive({
     subjects: [],
     lecturers: [],
     students: [],
+    rooms: [],
 });
 
 const lookupMaps = computed(() => {
-    const m = { major: {}, year: {}, semester: {}, class: {}, subject: {}, lecturer: {}, student: {} };
+    const m = { major: {}, year: {}, semester: {}, class: {}, subject: {}, lecturer: {}, student: {}, room: {} };
     for (const x of lists.majors) m.major[x.id] = x.name;
     for (const x of lists.academicYears) m.year[x.id] = x.label;
     for (const x of lists.semesters) m.semester[x.id] = x.name;
@@ -407,6 +470,7 @@ const lookupMaps = computed(() => {
     for (const x of lists.subjects) m.subject[x.id] = x.name;
     for (const x of lists.lecturers) m.lecturer[x.id] = x.full_name;
     for (const x of lists.students) m.student[x.id] = x.full_name;
+    for (const x of lists.rooms) m.room[x.id] = x.label || x.code;
     return m;
 });
 
@@ -422,6 +486,12 @@ function linkedLabel(row) {
 
 function yearsForMajor(majorId) {
     return lists.academicYears.filter((y) => String(y.major_id) === String(majorId));
+}
+
+function shiftLabel(shift) {
+    if (shift === 'Evening') return 'Night (5:30 PM–8:30 PM)';
+    if (shift === 'Afternoon') return 'Afternoon';
+    return 'Morning';
 }
 
 function majorGenerationLabel(row) {
@@ -544,7 +614,9 @@ function cellText(col, row) {
 }
 
 function fieldOptions(field) {
-    if (field.staticOptions) return field.staticOptions.map((v) => ({ v, l: v }));
+    if (field.staticOptions) {
+        return field.staticOptions.map((v) => (typeof v === 'object' ? v : { v, l: v }));
+    }
     const m = lookupMaps.value;
     switch (field.ref) {
         case 'majors':
@@ -560,11 +632,19 @@ function fieldOptions(field) {
                 l: `${x.name}${x.academic_year_id && m.year[x.academic_year_id] ? ' · ' + m.year[x.academic_year_id] : ''}`,
             }));
         case 'classes':
-            return lists.classes.map((x) => ({ v: String(x.id), l: x.name }));
+            return lists.classes.map((x) => ({
+                v: String(x.id),
+                l: `${x.name}${x.study_shift ? ' · ' + shiftLabel(x.study_shift) : ''}`,
+            }));
         case 'subjects':
             return lists.subjects.map((x) => ({ v: String(x.id), l: `${x.code} · ${x.name}` }));
         case 'lecturers':
             return lists.lecturers.map((x) => ({ v: String(x.id), l: x.full_name }));
+        case 'rooms':
+            return lists.rooms.map((x) => ({
+                v: String(x.id),
+                l: `${x.label || x.code}${x.building ? ' · ' + x.building : ''}${x.active === false ? ' (inactive)' : ''}`,
+            }));
         default:
             return [];
     }
@@ -591,6 +671,9 @@ function openForm(ui, row) {
         form[f.name] = v === null || v === undefined ? '' : String(v);
     }
     genLocked.value = false;
+    if (ui.key === 'classes' && !row) {
+        form.study_shift = 'Morning';
+    }
     if (ui.key === 'majors' && row) {
         const years = yearsForMajor(row.id);
         genLocked.value = years.length > 1;
@@ -697,6 +780,19 @@ async function deactivateRow(row) {
     try {
         await api.post(`/admin/${ui.key}/${row.id}/deactivate`);
         toast(ui.singular + ' deactivated.', 'success');
+        await Promise.all([loadLists(), loadRows()]);
+    } catch (err) {
+        handleError(err);
+    }
+}
+
+async function deleteRow(row) {
+    const ui = currentUi.value;
+    if (!ui) return;
+    if (!window.confirm(`Delete this ${ui.singular.toLowerCase()} permanently?`)) return;
+    try {
+        await api.delete(`/admin/${ui.key}/${row.id}`);
+        toast(ui.singular + ' deleted.', 'success');
         await Promise.all([loadLists(), loadRows()]);
     } catch (err) {
         handleError(err);

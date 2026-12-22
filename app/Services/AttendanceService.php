@@ -8,6 +8,7 @@ use App\Models\Attendance;
 use App\Models\AttendanceAuditLog;
 use App\Models\CheckinRequest;
 use App\Models\Major;
+use App\Models\MakeUpClass;
 use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Models\Subject;
@@ -59,9 +60,16 @@ class AttendanceService
         }
     }
 
+    public function defaultSession(SubjectAssignment $assignment): string
+    {
+        $assignment->loadMissing('schoolClass');
+
+        return $assignment->schoolClass?->shift() ?? 'Morning';
+    }
+
     public function checkinLateMinutes(string $sessionName, mixed $when): int
     {
-        if (! preg_match('/evening/i', trim($sessionName))) {
+        if (! preg_match('/evening|night/i', trim($sessionName))) {
             return 0;
         }
         if (! $when) {
@@ -192,7 +200,10 @@ class AttendanceService
         $this->reference->assertAssignmentAccess($user, $assignment);
 
         $date = $this->normaliseDate($payload['date'] ?? '') ?: $this->todayStr();
-        $sessionName = trim((string) ($payload['session'] ?? '')) ?: 'Regular';
+        $sessionName = trim((string) ($payload['session'] ?? ''));
+        if ($sessionName === '') {
+            $sessionName = $this->defaultSession($assignment);
+        }
 
         $students = Student::where('class_id', $assignment->class_id)
             ->where('active', true)
@@ -268,11 +279,44 @@ class AttendanceService
         $assignment = $this->reference->getActiveAssignment((int) ($payload['assignment_id'] ?? 0));
         $this->reference->assertAssignmentAccess($user, $assignment);
 
+        $makeup = null;
+        $makeupClassId = null;
+        $makeupId = (int) ($payload['makeup_class_id'] ?? 0);
+        if ($makeupId > 0) {
+            $makeup = MakeUpClass::find($makeupId);
+            if (! $makeup) {
+                throw new AppException('NOT_FOUND', 'Make-up class not found.', 404);
+            }
+            if ((int) $makeup->assignment_id !== (int) $assignment->id) {
+                throw new AppException('VALIDATION', 'Make-up class does not belong to this assignment.', 422);
+            }
+            if ($makeup->status !== 'Approved') {
+                throw new AppException('VALIDATION', 'Only approved make-up classes can record attendance.', 422);
+            }
+            if (! $user->isAdmin() && (int) $makeup->lecturer_id !== (int) $user->lecturer_id) {
+                throw new AppException('FORBIDDEN', 'You are not assigned to this make-up class.', 403);
+            }
+            $makeupClassId = (int) $makeup->id;
+        }
+
         $date = $this->normaliseDate($payload['date'] ?? '');
+        if ($date === '' && $makeup) {
+            $date = $makeup->proposed_date?->format('Y-m-d') ?? '';
+        }
         if ($date === '') {
             throw new AppException('VALIDATION', 'Attendance date is required.', 422);
         }
-        $sessionName = trim((string) ($payload['session'] ?? '')) ?: 'Regular';
+        $sessionName = trim((string) ($payload['session'] ?? ''));
+        if ($sessionName === '') {
+            $sessionName = $this->defaultSession($assignment);
+        }
+        if ($makeup) {
+            $makeupDate = $makeup->proposed_date?->format('Y-m-d') ?? '';
+            if ($date !== $makeupDate) {
+                throw new AppException('VALIDATION', 'Attendance date must match the approved make-up class date.', 422);
+            }
+            $sessionName = $makeup->sessionName();
+        }
         $records = $payload['records'] ?? [];
         if (! is_array($records) || count($records) === 0) {
             throw new AppException('VALIDATION', 'No attendance records supplied.', 422);
@@ -301,8 +345,8 @@ class AttendanceService
         }
         $deduped = array_values($byStudent);
 
-        $result = DB::transaction(function () use ($user, $assignment, $date, $sessionName, $deduped) {
-            return $this->applyAttendanceRecords($user, $assignment, $date, $sessionName, $deduped);
+        $result = DB::transaction(function () use ($user, $assignment, $date, $sessionName, $deduped, $makeupClassId) {
+            return $this->applyAttendanceRecords($user, $assignment, $date, $sessionName, $deduped, $makeupClassId);
         });
 
         return [
@@ -321,7 +365,7 @@ class AttendanceService
      *
      * @return array{counts: array{created:int,updated:int,unchanged:int}, ids: array<string,int>}
      */
-    public function applyAttendanceRecords(User $user, SubjectAssignment $assignment, string $date, string $sessionName, array $records): array
+    public function applyAttendanceRecords(User $user, SubjectAssignment $assignment, string $date, string $sessionName, array $records, ?int $makeupClassId = null): array
     {
         // Serialise writes for this assignment, mirroring the Apps Script lock.
         SubjectAssignment::whereKey($assignment->id)->lockForUpdate()->first();
@@ -353,6 +397,7 @@ class AttendanceService
                     'subject_id' => $assignment->subject_id,
                     'lecturer_id' => $assignment->lecturer_id,
                     'assignment_id' => $assignment->id,
+                    'makeup_class_id' => $makeupClassId,
                     'student_id' => $studentId,
                     'attendance_date' => $date,
                     'session' => $sessionName,
@@ -371,6 +416,10 @@ class AttendanceService
             $prevStatus = (string) $existing->status;
             $prevNotes = trim((string) ($existing->notes ?? ''));
             if ($prevStatus === $status && $prevNotes === $notes) {
+                if ($makeupClassId && (int) $existing->makeup_class_id !== $makeupClassId) {
+                    $existing->makeup_class_id = $makeupClassId;
+                    $existing->save();
+                }
                 $counts['unchanged']++;
 
                 continue;
@@ -379,6 +428,9 @@ class AttendanceService
             $existing->status = $status;
             $existing->notes = $notes;
             $existing->recorded_by = $user->id;
+            if ($makeupClassId) {
+                $existing->makeup_class_id = $makeupClassId;
+            }
             $existing->save();
             $this->writeAudit($existing->id, 'UPDATE', $prevStatus, $status, $prevNotes, $notes, $user->id, $reason);
             $counts['updated']++;
@@ -561,6 +613,7 @@ class AttendanceService
             'class_id' => $r->class_id,
             'class_name' => $r->schoolClass?->name ?? '',
             'assignment_id' => $r->assignment_id,
+            'makeup_class_id' => $r->makeup_class_id,
             'lecturer_name' => $r->lecturer?->full_name ?? '',
             'check_in_at' => $attended
                 ? ($approvedAt ? $approvedAt->toIso8601String() : ($r->created_at?->toIso8601String() ?? ''))

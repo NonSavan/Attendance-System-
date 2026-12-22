@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\AcademicYear;
 use App\Models\Lecturer;
 use App\Models\Major;
+use App\Models\Room;
 use App\Models\SchoolClass;
 use App\Models\Semester;
 use App\Models\Student;
@@ -92,6 +93,7 @@ class DatabaseSeeder extends Seeder
         SchoolClass::firstOrCreate(
             ['major_id' => $major->id, 'academic_year_id' => $year->id, 'name' => 'NE Year 2 - Group A'],
             [
+                'study_shift' => 'Morning',
                 'description' => 'Network Engineering, Year 2, Group A',
                 'active' => true,
             ]
@@ -100,6 +102,7 @@ class DatabaseSeeder extends Seeder
         $classY3 = SchoolClass::firstOrCreate(
             ['major_id' => $major->id, 'academic_year_id' => $year->id, 'name' => 'NE Year 3 - Group A'],
             [
+                'study_shift' => 'Morning',
                 'description' => 'Network Engineering, Generation 20, Bachelor, Year 3, Group A',
                 'active' => true,
             ]
@@ -128,16 +131,48 @@ class DatabaseSeeder extends Seeder
             );
         }
 
-        // ---- Subjects & assignments ---------------------------------------
-        $subjectRows = [
-            ['NE301', 'Routing Protocols and Switching 1', 3, 'KANN SAMBATH'],
-            ['NE302', 'Fiber Optic Technology', 3, 'THAI MENGHAK'],
-            ['NE303', 'Data Analytics', 3, 'CHEA LIDA'],
-            ['NE304', 'Cloud Computing', 3, 'CHAN SOKHEANG'],
-            ['NE305', 'OS Essentials', 3, 'MAO DA'],
+        // ---- Rooms ---------------------------------------------------------
+        $roomRows = [
+            ['A-201', 'Lecture Room 1', 'Building A', '2', 40],
+            ['A-202', 'Lecture Room 2', 'Building A', '2', 40],
+            ['B-101', 'Lecture Room 3', 'Building B', '1', 35],
+            ['Lab-3', 'Network Lab', 'Building C', '1', 30],
+            ['A-203', 'Lecture Room 4', 'Building A', '2', 40],
         ];
 
-        foreach ($subjectRows as [$code, $name, $credits, $lecturerName]) {
+        $rooms = [];
+        foreach ($roomRows as [$code, $name, $building, $floor, $capacity]) {
+            $rooms[$code] = Room::firstOrCreate(
+                ['code' => $code],
+                [
+                    'name' => $name,
+                    'building' => $building,
+                    'floor' => $floor,
+                    'capacity' => $capacity,
+                    'description' => null,
+                    'active' => true,
+                ]
+            );
+            if ($rooms[$code]->name === null || $rooms[$code]->name === $rooms[$code]->code) {
+                $rooms[$code]->update([
+                    'name' => $name,
+                    'building' => $building,
+                    'floor' => $floor,
+                    'capacity' => $capacity,
+                ]);
+            }
+        }
+
+        // ---- Subjects & assignments ---------------------------------------
+        $subjectRows = [
+            ['NE301', 'Routing Protocols and Switching 1', 3, 'KANN SAMBATH', 'A-201', 'Monday', '08:00', '10:00'],
+            ['NE302', 'Fiber Optic Technology', 3, 'THAI MENGHAK', 'A-202', 'Monday', '10:00', '12:00'],
+            ['NE303', 'Data Analytics', 3, 'CHEA LIDA', 'B-101', 'Tuesday', '08:00', '10:00'],
+            ['NE304', 'Cloud Computing', 3, 'CHAN SOKHEANG', 'Lab-3', 'Wednesday', '13:00', '15:00'],
+            ['NE305', 'OS Essentials', 3, 'MAO DA', 'A-203', 'Friday', '09:00', '11:00'],
+        ];
+
+        foreach ($subjectRows as [$code, $name, $credits, $lecturerName, $roomCode, $day, $startTime, $endTime]) {
             $subject = Subject::firstOrCreate(
                 ['code' => $code],
                 [
@@ -148,7 +183,7 @@ class DatabaseSeeder extends Seeder
                 ]
             );
 
-            SubjectAssignment::firstOrCreate(
+            $assignment = SubjectAssignment::firstOrCreate(
                 [
                     'academic_year_id' => $year->id,
                     'semester_id' => $semester1->id,
@@ -158,9 +193,22 @@ class DatabaseSeeder extends Seeder
                 [
                     'major_id' => $major->id,
                     'lecturer_id' => $lecturers[$lecturerName]->id,
+                    'room_id' => $rooms[$roomCode]->id,
+                    'day_of_week' => $day,
+                    'start_time' => $startTime,
+                    'end_time' => $endTime,
                     'active' => true,
                 ]
             );
+
+            if (! $assignment->room_id && ! $assignment->day_of_week && ! $assignment->start_time && ! $assignment->end_time) {
+                $assignment->update([
+                    'room_id' => $rooms[$roomCode]->id,
+                    'day_of_week' => $day,
+                    'start_time' => $startTime,
+                    'end_time' => $endTime,
+                ]);
+            }
         }
 
         // ---- Admin & lecturer accounts -------------------------------------
