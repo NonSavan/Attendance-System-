@@ -130,16 +130,6 @@ function statusLabel(status, lateMinutes) {
     }
 }
 
-function timeOf(value) {
-    if (!value) return NaN;
-    const s = String(value);
-    const m = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
-    if (m) return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3] || 0);
-    const d = new Date(s);
-    if (isNaN(d.getTime())) return NaN;
-    return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds();
-}
-
 function formatTime(value) {
     if (!value) return '-';
     const p = (n) => String(n).padStart(2, '0');
@@ -164,13 +154,13 @@ function isAttended(status) {
 
 function sortStudents(students) {
     return students.slice().sort((a, b) => {
-        const ta = isAttended(a.status) ? timeOf(a.checkInAt) : NaN;
-        const tb = isAttended(b.status) ? timeOf(b.checkInAt) : NaN;
-        const hasA = !isNaN(ta);
-        const hasB = !isNaN(tb);
-        if (hasA && hasB && ta !== tb) return ta - tb;
-        if (hasA !== hasB) return hasA ? -1 : 1;
-        return String(a.fullName || '').localeCompare(String(b.fullName || ''));
+        const byName = String(a.fullName || a.fullNameKh || '').trim().localeCompare(
+            String(b.fullName || b.fullNameKh || '').trim(),
+            'en',
+            { sensitivity: 'base', numeric: true }
+        );
+        if (byName !== 0) return byName;
+        return String(a.studentCode || '').localeCompare(String(b.studentCode || ''), 'en', { numeric: true });
     });
 }
 
