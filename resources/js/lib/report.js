@@ -11,6 +11,8 @@ const CONFIG = {
 const TITLE = 'របាយការណ៍វត្តមានសិស្ស';
 const DEFAULT_EVENING_SCHEDULE = 'Mon–Fri 5:30 PM – 8:30 PM';
 const ROWS_PER_PAGE = 15;
+const KHMER_COLLATOR = new Intl.Collator('km', { sensitivity: 'base', numeric: true });
+const LATIN_COLLATOR = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
 
 function escapeHtml(value) {
     if (value === null || value === undefined) return '';
@@ -154,13 +156,23 @@ function isAttended(status) {
 
 function sortStudents(students) {
     return students.slice().sort((a, b) => {
-        const byName = String(a.fullName || a.fullNameKh || '').trim().localeCompare(
-            String(b.fullName || b.fullNameKh || '').trim(),
-            'en',
-            { sensitivity: 'base', numeric: true }
+        const khmerA = String(a.fullNameKh || '').trim();
+        const khmerB = String(b.fullNameKh || '').trim();
+        if (khmerA && khmerB) {
+            const byKhmer = KHMER_COLLATOR.compare(khmerA, khmerB);
+            if (byKhmer !== 0) return byKhmer;
+        }
+
+        const byEnglish = LATIN_COLLATOR.compare(
+            String(a.fullName || '').trim(),
+            String(b.fullName || '').trim()
         );
-        if (byName !== 0) return byName;
-        return String(a.studentCode || '').localeCompare(String(b.studentCode || ''), 'en', { numeric: true });
+        if (byEnglish !== 0) return byEnglish;
+
+        return LATIN_COLLATOR.compare(
+            String(a.studentCode || '').trim(),
+            String(b.studentCode || '').trim()
+        );
     });
 }
 
