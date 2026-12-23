@@ -43,6 +43,11 @@ class CheckinController extends Controller
         return response()->json($this->checkin->decideCheckin($request->user(), $request->all()));
     }
 
+    public function approveAll(Request $request)
+    {
+        return response()->json($this->checkin->approveAllCheckin($request->user(), $request->all()));
+    }
+
     public function updateDuration(Request $request)
     {
         return response()->json($this->checkin->updateCheckinDuration($request->user(), $request->all()));

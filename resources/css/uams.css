@@ -464,7 +464,7 @@ button { font-family: inherit; }
   word-break: break-all; font-family: ui-monospace, Menlo, Consolas, monospace;
 }
 .qr-section { border-top: 1px solid var(--line); padding-top: 14px; }
-.qr-section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+.qr-section-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 .qr-section-head h4 { font-size: 15px; }
 .qr-requests { display: flex; flex-direction: column; gap: 8px; max-height: 280px; overflow-y: auto; }
 .qr-request {

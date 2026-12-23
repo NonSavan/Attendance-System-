@@ -306,10 +306,20 @@
 
                 <div class="qr-section">
                     <div class="qr-section-head">
-                        <h4>Requests</h4>
-                        <span class="muted small">
-                            {{ qrSummary.pending || 0 }} pending · {{ qrSummary.approved || 0 }} approved · {{ qrSummary.rejected || 0 }} rejected
-                        </span>
+                        <div>
+                            <h4>Requests</h4>
+                            <span class="muted small">
+                                {{ qrSummary.pending || 0 }} pending · {{ qrSummary.approved || 0 }} approved · {{ qrSummary.rejected || 0 }} rejected
+                            </span>
+                        </div>
+                        <button
+                            type="button"
+                            class="btn btn-primary btn-sm"
+                            :disabled="qrAllBusy || !pendingQrRequests.length"
+                            @click="approveAllQr"
+                        >
+                            {{ qrAllBusy ? 'Approving all…' : `Approve all (${pendingQrRequests.length})` }}
+                        </button>
                     </div>
                     <div class="qr-requests">
                         <div v-if="!qrRequests.length" class="empty-state">
@@ -788,7 +798,9 @@ const qrRequests = ref([]);
 const qrSummary = ref({ pending: 0, approved: 0, rejected: 0, expired: 0 });
 const qrDecision = reactive({});
 const qrBusy = reactive({});
+const qrAllBusy = ref(false);
 const qrRemaining = ref('');
+const pendingQrRequests = computed(() => qrRequests.value.filter((r) => r.status === 'Pending'));
 
 let qrCountdown = null;
 let qrPoller = null;
@@ -834,6 +846,7 @@ function openQr() {
     qrSummary.value = { pending: 0, approved: 0, rejected: 0, expired: 0 };
     for (const k of Object.keys(qrDecision)) delete qrDecision[k];
     for (const k of Object.keys(qrBusy)) delete qrBusy[k];
+    qrAllBusy.value = false;
     qrRemaining.value = '';
     qrOpen.value = true;
 }
@@ -940,6 +953,45 @@ async function decide(request, act) {
         handleError(err);
     } finally {
         delete qrBusy[request.request_id];
+    }
+}
+
+async function approveAllQr() {
+    const pending = pendingQrRequests.value;
+    if (!pending.length || qrAllBusy.value || !qrCheckin.value) return;
+
+    const selectedStatuses = {};
+    for (const r of pending) {
+        selectedStatuses[r.request_id] = qrDecision[r.request_id] || r.suggested_status || 'Present';
+    }
+
+    qrAllBusy.value = true;
+    try {
+        const result = await api.post('/checkin/approve-all', {
+            checkin_session_id: qrCheckin.value.checkin_session_id,
+            statuses: selectedStatuses,
+        });
+        if (sheet.value) {
+            for (const r of pending) {
+                const decided = (result.results || []).find((x) => x.request_id === r.request_id);
+                if (decided?.status === 'Approved') {
+                    const status = selectedStatuses[r.request_id];
+                    statuses.value[r.student_id] = status;
+                    if (status === 'Late') {
+                        lateMinutes.value[r.student_id] = Number(decided.late_minutes) || 0;
+                    } else {
+                        delete lateMinutes.value[r.student_id];
+                    }
+                }
+            }
+        }
+        const count = Number(result.approved) || 0;
+        toast(`Approved ${count} check-in request${count === 1 ? '' : 's'}.`, 'success');
+        await refreshQrRequests();
+    } catch (err) {
+        handleError(err);
+    } finally {
+        qrAllBusy.value = false;
     }
 }
 

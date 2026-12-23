@@ -81,6 +81,7 @@ Route::prefix('api')->group(function () use ($allRoles, $staffRoles) {
         Route::post('/checkin/start', [CheckinController::class, 'start']);
         Route::get('/checkin/requests', [CheckinController::class, 'requests']);
         Route::post('/checkin/decide', [CheckinController::class, 'decide']);
+        Route::post('/checkin/approve-all', [CheckinController::class, 'approveAll']);
         Route::post('/checkin/update-duration', [CheckinController::class, 'updateDuration']);
         Route::post('/checkin/close', [CheckinController::class, 'close']);
 

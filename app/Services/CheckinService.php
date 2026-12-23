@@ -475,6 +475,66 @@ class CheckinService
         });
     }
 
+    public function approveAllCheckin(User $user, array $payload): array
+    {
+        $row = CheckinSession::find((int) ($payload['checkin_session_id'] ?? 0));
+        if (! $row) {
+            throw new AppException('NOT_FOUND', 'Check-in session not found.', 404);
+        }
+        $assignment = $this->reference->getActiveAssignment($row->assignment_id);
+        $this->reference->assertAssignmentAccess($user, $assignment);
+
+        $selectedStatuses = $payload['statuses'] ?? [];
+        if (! is_array($selectedStatuses)) {
+            $selectedStatuses = [];
+        }
+
+        $pendingIds = CheckinRequest::where('checkin_session_id', $row->id)
+            ->where('status', 'Pending')
+            ->orderBy('requested_at')
+            ->orderBy('id')
+            ->pluck('id')
+            ->all();
+
+        foreach ($pendingIds as $requestId) {
+            $status = trim((string) ($selectedStatuses[$requestId] ?? $selectedStatuses[(string) $requestId] ?? ''));
+            if ($status !== '' && ! in_array($status, ['Present', 'Late'], true)) {
+                throw new AppException('VALIDATION', 'Approved status must be Present or Late.', 422);
+            }
+        }
+
+        $results = DB::transaction(function () use ($user, $pendingIds, $selectedStatuses) {
+            $out = [];
+            foreach ($pendingIds as $requestId) {
+                $status = trim((string) ($selectedStatuses[$requestId] ?? $selectedStatuses[(string) $requestId] ?? ''));
+                $out[] = $this->decideCheckin($user, [
+                    'request_id' => $requestId,
+                    'decision' => 'approve',
+                    'status' => $status,
+                ]);
+            }
+
+            return $out;
+        });
+
+        $approved = 0;
+        foreach ($results as $result) {
+            if (($result['status'] ?? '') === 'Approved') {
+                $approved++;
+            }
+        }
+
+        $data = $this->getCheckinRequests($user, ['checkin_session_id' => $row->id]);
+
+        return [
+            'approved' => $approved,
+            'total' => count($pendingIds),
+            'results' => $results,
+            'requests' => $data['requests'],
+            'summary' => $data['summary'],
+        ];
+    }
+
     public function updateCheckinDuration(User $user, array $payload): array
     {
         $row = CheckinSession::find((int) ($payload['checkin_session_id'] ?? 0));

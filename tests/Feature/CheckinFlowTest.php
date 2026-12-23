@@ -138,6 +138,60 @@ class CheckinFlowTest extends TestCase
             ->assertJsonPath('code', 'CHECKIN_CLOSED');
     }
 
+    public function test_approve_all_pending_checkin_requests(): void
+    {
+        $admin = User::where('username', 'admin')->firstOrFail();
+        $students = User::where('role', 'Student')->whereNotNull('student_id')->orderBy('id')->take(2)->get();
+        $this->assertCount(2, $students);
+
+        $date = now()->toDateString();
+        $assignmentId = $this->assignmentId($admin);
+
+        $start = $this->postJson('/api/checkin/start', [
+            'assignment_id' => $assignmentId,
+            'date' => $date,
+            'session' => 'Regular',
+            'ttl_minutes' => 15,
+        ])->assertOk();
+
+        $checkinId = $start->json('checkin_session_id');
+        $code = $start->json('code');
+
+        $requestIds = [];
+        foreach ($students as $student) {
+            $submit = $this->actingAs($student)->postJson('/api/checkin/submit', [
+                'code' => $code,
+            ])->assertOk()->assertJsonPath('status', 'Pending');
+            $requestIds[] = $submit->json('request_id');
+        }
+
+        $this->actingAs($admin)->postJson('/api/checkin/approve-all', [
+            'checkin_session_id' => $checkinId,
+            'statuses' => [
+                (string) $requestIds[0] => 'Present',
+                (string) $requestIds[1] => 'Late',
+            ],
+        ])->assertOk()
+            ->assertJsonPath('approved', 2)
+            ->assertJsonPath('total', 2)
+            ->assertJsonPath('summary.pending', 0)
+            ->assertJsonPath('summary.approved', 2);
+
+        $this->assertDatabaseHas('checkin_requests', ['id' => $requestIds[0], 'status' => 'Approved']);
+        $this->assertDatabaseHas('checkin_requests', ['id' => $requestIds[1], 'status' => 'Approved']);
+
+        $sheet = $this->getJson("/api/attendance/sheet?assignment_id={$assignmentId}&date={$date}&session=Regular")
+            ->assertOk()
+            ->json();
+
+        $expected = ['Present', 'Late'];
+        foreach ($students as $index => $student) {
+            $row = collect($sheet['students'])->firstWhere('student_id', $student->student_id);
+            $this->assertNotNull($row);
+            $this->assertSame($expected[$index], $row['status']);
+        }
+    }
+
     public function test_evening_checkin_marks_late_after_grace_period(): void
     {
         $admin = User::where('username', 'admin')->firstOrFail();
